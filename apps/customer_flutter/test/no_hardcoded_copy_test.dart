@@ -161,10 +161,25 @@ final _walletProviderIdentityPattern = RegExp(
 );
 
 const _fullyAllowedLocalizedSources = {
+  // Bilingual editorial content. dreams_test.dart validates every entry.
+  'lib/features/dreams/data/dream_catalog.dart',
   'lib/core/i18n/customer_localizations.dart',
 };
 
 bool _allowedInlineThaiCopy(String path, String line) {
+  // Thai input patterns normalize pasted tickets and free-text dream queries.
+  if (path == 'lib/features/results/presentation/ticket_check_screen.dart') {
+    return line.contains("RegExp(r'[๐-๙]')");
+  }
+  if (path == 'lib/features/dreams/data/dream_dictionary.dart') {
+    final input = line.trimLeft();
+    return input.startsWith('final _thai') ||
+        input.startsWith("r'^(?:") ||
+        input.startsWith("r'(?:") ||
+        input.startsWith('.replaceAll(') ||
+        input.startsWith('//');
+  }
+
   if (path == 'lib/core/i18n/app_locale.dart') {
     return line.contains("nativeName: 'ไทย'");
   }

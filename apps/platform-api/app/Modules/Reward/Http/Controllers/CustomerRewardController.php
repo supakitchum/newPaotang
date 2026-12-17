@@ -122,6 +122,7 @@ class CustomerRewardController extends Controller
             'pin_invalid' => ApiErrorResponse::make($request, 422, 'pin_invalid', 'The customer PIN is incorrect.'),
             'pin_assertion_invalid' => ApiErrorResponse::make($request, 403, 'pin_assertion_invalid', 'The biometric PIN assertion is invalid or expired.'),
             'validation_failed' => ApiErrorResponse::validationFailed($request, ['payload' => ['The request payload is invalid.']]),
+            'customer_wallet_disabled' => ApiErrorResponse::customerWalletDisabled($request),
             default => response()->json($result['resource'] ?? [], $result['status'] ?? $defaultStatus),
         };
     }

@@ -5,14 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_controller.dart';
+import '../../../features/lottery/presentation/lottery_navigation.dart';
 import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
+import '../../../shared/widgets/siamblend_layout.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
+import '../../../core/tenant/mobile_runtime_policy.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/asset_url.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/utils/provider_cache.dart';
 import '../../../features/activities/data/activity_models.dart';
 import '../../../features/activities/data/activity_repository.dart';
 import '../../../features/activities/presentation/activity_localization.dart';
@@ -24,13 +26,14 @@ import '../../../features/lottery/presentation/lottery_screens.dart'
         reservationRemainingDuration;
 import '../../../features/lottery/data/lottery_models.dart';
 import '../../../features/lottery/data/lottery_repository.dart';
-import '../../../features/lottery/data/customer_revenue_cache.dart';
 import '../../../features/news/data/news_models.dart';
 import '../../../features/news/data/news_repository.dart';
 import '../../../features/news/presentation/news_card.dart';
 import '../../../features/news/presentation/news_link_target.dart';
+import '../../../features/results/data/draw_broadcast_repository.dart';
 import '../../../features/results/data/result_models.dart';
 import '../../../features/results/data/result_repository.dart';
+import '../../../features/results/presentation/draw_live_badge.dart';
 import '../../../features/results/presentation/result_widgets.dart';
 import '../../../features/wallet/data/wallet_repository.dart';
 import '../../notifications/data/customer_notification_repository.dart';
@@ -42,15 +45,8 @@ import '../../../shared/widgets/customer_section_header.dart';
 import '../../../shared/widgets/flexible_image.dart';
 import '../../../shared/services/home_news_preloader.dart';
 
-final _homeCartProvider = FutureProvider.autoDispose<LotteryCart>((ref) async {
-  ref.keepForCustomerSession();
-  ref.watch(cartRealtimeTickProvider);
-  final auth = ref.watch(authControllerProvider);
-  if (!auth.isAuthenticated || auth.pinRequired) {
-    return LotteryCart.empty();
-  }
-  return ref.watch(lotteryRepositoryProvider).cart();
-});
+part 'siamblend_home_sections.dart';
+part 'siamblend_home.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -74,20 +70,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final settings = ref.watch(mobileBootstrapProvider);
+    final bootstrap = settings.valueOrNull;
+    final showSiamblendHome = ref.watch(siamblendProvider);
+    final showSales = mobileCustomerRouteAllowed(bootstrap, '/buy');
     final activities = ref.watch(activityListProvider);
     final news = ref.watch(newsListProvider);
     final result = ref.watch(currentResultProvider);
+    final broadcast =
+        showSiamblendHome &&
+            mobileCustomerRouteAllowed(bootstrap, '/waiting-result')
+        ? ref.watch(drawBroadcastProvider)
+        : null;
     final cart =
-        ref.watch(_homeCartProvider).valueOrNull ?? LotteryCart.empty();
+        (!showSiamblendHome || bootstrap != null) &&
+            mobileCustomerRouteAllowed(bootstrap, '/checkout')
+        ? ref.watch(customerCartProvider).valueOrNull ?? LotteryCart.empty()
+        : LotteryCart.empty();
     final showCartDock = _homeCartSelectionEnabled(cart);
     final homeCartDockBottom = MediaQuery.sizeOf(context).height * 0.12;
     final l10n = context.l10n;
     final currentGame = result.valueOrNull?.currentGame;
-    final saleCloseAt = _homeDrawDaySaleCloseAt(currentGame);
+    final saleCloseAt = showSales ? _homeDrawDaySaleCloseAt(currentGame) : null;
     final saleNoticeKey = _homeSaleNoticeKey(currentGame);
     _syncSaleNoticeExpiry(
       game: currentGame,
-      saleCloseAt: saleCloseAt,
+      saleCloseAt: showSiamblendHome && showSales
+          ? _homeBangkokDateTime(currentGame?.saleCloseAt)
+          : saleCloseAt,
       saleNoticeKey: saleNoticeKey,
     );
     final showSaleNotice =
@@ -95,8 +105,66 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         saleNoticeKey.isNotEmpty &&
         saleNoticeKey != _dismissedSaleNoticeKey &&
         saleNoticeKey != _expiredSaleNoticeKey;
+    if (showSiamblendHome) {
+      final saleActive =
+          settings.hasValue &&
+          !settings.hasError &&
+          !settings.isLoading &&
+          !result.hasError &&
+          showSales &&
+          mobileCustomerRouteAllowed(bootstrap, lotterySearchPath()) &&
+          _homeCurrentGameIsSelling(currentGame) &&
+          currentGame!.id.isNotEmpty &&
+          parseDateTime(currentGame.drawAt) != null &&
+          saleNoticeKey != _expiredSaleNoticeKey;
+      return AppShell(
+        title: l10n.homeTitle,
+        currentPath: '/',
+        sensitive: true,
+        fullScreen: true,
+        bottomNavigation: const CustomerBottomNav(
+          currentPath: '/',
+          compact: true,
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _SiamblendHome(
+                settings: settings,
+                result: result,
+                selling: saleActive,
+                guest: !auth.isAuthenticated,
+                showCartDock: showCartDock,
+                isDrawLive:
+                    broadcast?.hasError == false &&
+                    broadcast?.valueOrNull?.current?.isLive == true,
+                activities: activities,
+                news: news,
+                saleNotice: saleActive && showSaleNotice
+                    ? _HomeDrawDaySaleNotice(
+                        saleCloseAt: saleCloseAt,
+                        onDismiss: () => _dismissSaleNotice(saleNoticeKey),
+                      )
+                    : null,
+              ),
+            ),
+            if (showCartDock)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: MediaQuery.paddingOf(context).bottom + 80,
+                child: _HomeFloatingCartDock(
+                  cart: cart,
+                  onCheckout: () => context.push('/checkout'),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final heroHeight = _homeHeroHeightFor(
       context,
+      showSales: showSales,
       showDrawDaySaleNotice: showSaleNotice,
     );
 
@@ -113,6 +181,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               heroHeight: heroHeight,
               hero: _HomeLotteryHero(
                 value: result,
+                showSales: showSales,
                 saleCloseAt: showSaleNotice ? saleCloseAt : null,
                 onDismissSaleNotice: showSaleNotice
                     ? () => _dismissSaleNotice(saleNoticeKey)
@@ -183,9 +252,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _dismissSaleNotice(String saleNoticeKey) {
-    _saleNoticeExpiryTimer?.cancel();
-    _saleNoticeExpiryTimer = null;
-    _scheduledSaleNoticeKey = '';
     setState(() => _dismissedSaleNoticeKey = saleNoticeKey);
   }
 }
@@ -422,11 +488,13 @@ class _HomePageList extends StatelessWidget {
 class _HomeLotteryHero extends StatefulWidget {
   const _HomeLotteryHero({
     required this.value,
+    required this.showSales,
     required this.saleCloseAt,
     required this.onDismissSaleNotice,
   });
 
   final AsyncValue<RewardResultBundle> value;
+  final bool showSales;
   final DateTime? saleCloseAt;
   final VoidCallback? onDismissSaleNotice;
 
@@ -454,6 +522,7 @@ class _HomeLotteryHeroState extends State<_HomeLotteryHero> {
     final drawText = _drawText(context, currentGame);
     final heroHeight = _homeHeroHeightFor(
       context,
+      showSales: widget.showSales,
       showDrawDaySaleNotice: widget.saleCloseAt != null,
     );
 
@@ -480,94 +549,98 @@ class _HomeLotteryHeroState extends State<_HomeLotteryHero> {
                   height: 1.2,
                 ),
               ),
-              const SizedBox(height: 16),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 320;
-                  final searchCopy = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              l10n.lotterySearchHeroTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: colorScheme.onPrimary,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.12,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.info_outline,
-                            size: 18,
-                            color: colorScheme.onPrimary.withValues(
-                              alpha: 0.88,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        drawText,
-                        maxLines: compact ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onPrimary.withValues(alpha: 0.90),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w400,
-                          height: 1.25,
-                        ),
-                      ),
-                    ],
-                  );
-
-                  if (compact) {
-                    return Column(
+              if (widget.showSales) ...[
+                const SizedBox(height: 16),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 320;
+                    final searchCopy = Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        searchCopy,
-                        const SizedBox(height: 12),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: _HomeSaleBadge(
-                            label: l10n.homeSaleLabel,
-                            amount: l10n.homeSaleAmount,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l10n.lotterySearchHeroTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colorScheme.onPrimary,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: colorScheme.onPrimary.withValues(
+                                alpha: 0.88,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          drawText,
+                          maxLines: compact ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onPrimary.withValues(
+                              alpha: 0.90,
+                            ),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w400,
+                            height: 1.25,
                           ),
                         ),
                       ],
                     );
-                  }
 
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: searchCopy),
-                      const SizedBox(width: 12),
-                      _HomeSaleBadge(
-                        label: l10n.homeSaleLabel,
-                        amount: l10n.homeSaleAmount,
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 27),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: _HomeLotterySearchButton(
-                    onTap: _goSearch,
-                    maxDigitWidth: homeDigitWidth,
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          searchCopy,
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _HomeSaleBadge(
+                              label: l10n.homeSaleLabel,
+                              amount: l10n.homeSaleAmount,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: searchCopy),
+                        const SizedBox(width: 12),
+                        _HomeSaleBadge(
+                          label: l10n.homeSaleLabel,
+                          amount: l10n.homeSaleAmount,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 27),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: _HomeLotterySearchButton(
+                      onTap: _goSearch,
+                      maxDigitWidth: homeDigitWidth,
+                    ),
                   ),
                 ),
-              ),
+              ],
               if (widget.saleCloseAt case final saleCloseAt?) ...[
                 const SizedBox(height: 22),
                 _HomeDrawDaySaleNotice(
@@ -743,8 +816,12 @@ class _HomeNavbarContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final wallet = ref.watch(walletSummaryProvider);
-    final amount = wallet.maybeWhen(
+    final bootstrap = ref.watch(mobileBootstrapProvider).valueOrNull;
+    final showWallet =
+        (bootstrap != null || !ref.watch(siamblendProvider)) &&
+        mobileCustomerRouteAllowed(bootstrap, '/my-wallet');
+    final wallet = showWallet ? ref.watch(walletSummaryProvider) : null;
+    final amount = wallet?.maybeWhen(
       data: (summary) => formatBahtForLocale(
         summary.balance,
         localeTag: localeTag(l10n.locale),
@@ -765,12 +842,14 @@ class _HomeNavbarContent extends ConsumerWidget {
         const _HomeSupportButton(),
         const SizedBox(width: 2),
         const _HomeNotificationButton(),
-        const SizedBox(width: 2),
-        _HomeWalletBalanceButton(
-          label: l10n.commonWalletBalance,
-          amount: amount,
-          onTap: () => context.push('/my-wallet'),
-        ),
+        if (showWallet) ...[
+          const SizedBox(width: 2),
+          _HomeWalletBalanceButton(
+            label: l10n.commonWalletBalance,
+            amount: amount ?? '--',
+            onTap: () => context.push('/my-wallet'),
+          ),
+        ],
       ],
     );
   }
@@ -935,6 +1014,17 @@ class _HomeHeroBrandLockup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final bootstrap = ref.watch(mobileBootstrapProvider);
+    if (ref.watch(siamblendProvider)) {
+      final wide = MediaQuery.sizeOf(context).width >= 960;
+      return Image.asset(
+        'assets/branding/siamblend_horizontal_logo.png',
+        width: wide ? 154 : 126,
+        height: wide ? 56 : 48,
+        fit: BoxFit.contain,
+        alignment: Alignment.centerLeft,
+        semanticLabel: 'Siamblend',
+      );
+    }
     return bootstrap.maybeWhen(
       data: (data) {
         final siteName = data.siteName.trim();
@@ -1424,14 +1514,17 @@ class _HomeActivityCarouselState extends State<_HomeActivityCarousel> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final carouselWidth = constraints.maxWidth.clamp(0.0, 920.0).toDouble();
-        final preferredItemsPerPage = carouselWidth >= 720 ? 3 : 2;
-        final itemsPerPage = widget.items.length < preferredItemsPerPage
-            ? widget.items.length
-            : preferredItemsPerPage;
+        final carouselWidth = constraints.maxWidth;
+        final columns = switch (carouselWidth) {
+          >= 680 => 3,
+          >= 320 => 2,
+          _ => 1,
+        };
+        final itemsPerPage = widget.items.length.clamp(1, columns);
+        final cardColumns = carouselWidth < 680 ? itemsPerPage : columns;
         const itemGap = 10.0;
         final cardWidth =
-            (carouselWidth - (itemGap * (itemsPerPage - 1))) / itemsPerPage;
+            (carouselWidth - (itemGap * (cardColumns - 1))) / cardColumns;
         final carouselHeight = cardWidth * 9 / 16;
         final pageCount = (widget.items.length / itemsPerPage).ceil();
         final activePage = _currentPage.clamp(0, pageCount - 1);
@@ -1838,29 +1931,41 @@ class _NewsRailState extends ConsumerState<_NewsRail> {
   }
 
   void _precacheNewsImages(List<NewsItem> items) {
+    final viewportWidth = MediaQuery.sizeOf(context).width;
     final signature = items
-        .map((item) => '${item.id}:${item.coverUrl.trim()}')
+        .map(
+          (item) =>
+              '${item.id}:${homeNewsCoverUrl(item, viewportWidth: viewportWidth)}',
+        )
         .join('\n');
     if (signature == _precacheSignature) return;
 
     _precacheSignature = signature;
     _slideshowTimer?.cancel();
     final preload = ref.read(homeNewsPreloaderProvider);
-    _newsImagesReady = items.isEmpty || items.first.coverUrl.trim().isEmpty;
+    void preloadLaterImages() {
+      if (!mounted || signature != _precacheSignature) return;
+      unawaited(
+        preload(context, items.skip(1).take(5).toList()).catchError((_) {}),
+      );
+    }
+
+    _newsImagesReady =
+        items.isEmpty ||
+        homeNewsCoverUrl(items.first, viewportWidth: viewportWidth).isEmpty;
     if (_newsImagesReady) {
       _startSlideshowTimer();
+      preloadLaterImages();
     } else {
       unawaited(
         preload(context, items.take(1).toList()).catchError((_) {}).then((_) {
           if (!mounted || signature != _precacheSignature) return;
           setState(() => _newsImagesReady = true);
           _startSlideshowTimer();
+          preloadLaterImages();
         }),
       );
     }
-    unawaited(
-      preload(context, items.skip(1).take(5).toList()).catchError((_) {}),
-    );
   }
 
   void _showRelativeSlide(int offset) {
@@ -1898,12 +2003,8 @@ class _NewsRailState extends ConsumerState<_NewsRail> {
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final slideshowWidth = constraints.maxWidth
-                      .clamp(0.0, 720.0)
-                      .toDouble();
-                  final slideshowHeight = (slideshowWidth * 9 / 16)
-                      .clamp(148.0, 405.0)
-                      .toDouble();
+                  final slideshowWidth = constraints.maxWidth;
+                  final slideshowHeight = slideshowWidth * 9 / 16;
                   final activePage = _currentPage
                       .clamp(0, items.length - 1)
                       .toInt();
@@ -1923,6 +2024,7 @@ class _NewsRailState extends ConsumerState<_NewsRail> {
                               _showRelativeSlide(velocity < 0 ? 1 : -1);
                             },
                             child: SizedBox(
+                              width: slideshowWidth,
                               height: slideshowHeight,
                               child: _newsImagesReady
                                   ? AnimatedSwitcher(
@@ -1955,8 +2057,9 @@ class _NewsRailState extends ConsumerState<_NewsRail> {
                           ),
                           if (items.length > 1) ...[
                             const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              runSpacing: 6,
                               children: List.generate(items.length, (index) {
                                 final selected = index == activePage;
                                 return AnimatedContainer(
@@ -2011,10 +2114,15 @@ class _HomeNewsSlideshowPreload extends StatelessWidget {
 }
 
 class _HomeNewsSlide extends ConsumerWidget {
-  const _HomeNewsSlide({required this.item, required this.onOpenFailed});
+  const _HomeNewsSlide({
+    required this.item,
+    required this.onOpenFailed,
+    this.compact = false,
+  });
 
   final NewsItem item;
   final VoidCallback onOpenFailed;
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2023,31 +2131,68 @@ class _HomeNewsSlide extends ConsumerWidget {
         ? l10n.newsFallbackTitle
         : item.title.trim();
     final canOpen = hasNewsTarget(item);
+    final viewport = MediaQuery.sizeOf(context).width;
+    final coverUrl = homeNewsCoverUrl(
+      item,
+      viewportWidth: compact && viewport < 960
+          ? _homeNewsMobileMaxWidth
+          : viewport,
+    );
+    final fallback = compact
+        ? Image.asset(
+            'assets/images/home/siamblend/news-market.jpg',
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          )
+        : const _HomeNewsImageFallback();
+    final media = coverUrl.isEmpty
+        ? fallback
+        : Image.network(
+            coverUrl,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, __, ___) => fallback,
+          );
+    final open = canOpen ? () => _openHomeNews(context, ref, item) : null;
 
     return Semantics(
-      label: title,
+      label: compact ? null : title,
       button: canOpen,
       enabled: canOpen,
       child: DecoratedBox(
         key: Key('home-news-slide-${item.id}'),
-        decoration: _homeSurfaceDecoration(context, radius: 8),
+        decoration: compact
+            ? const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x10082653),
+                    offset: Offset(0, 2),
+                    blurRadius: 5,
+                  ),
+                ],
+              )
+            : _homeSurfaceDecoration(context, radius: 8),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: _HomeLinkGesture(
-            onTap: canOpen ? () => _openHomeNews(context, ref, item) : null,
-            child: SizedBox.expand(
-              child: item.coverUrl.isEmpty
-                  ? const _HomeNewsImageFallback()
-                  : Image.network(
-                      item.coverUrl,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                      errorBuilder: (_, __, ___) =>
-                          const _HomeNewsImageFallback(),
+          borderRadius: BorderRadius.circular(compact ? 12 : 8),
+          child: compact
+              ? Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: open,
+                    child: _SiamblendHomeNewsCard(
+                      item: item,
+                      title: title,
+                      media: media,
                     ),
-            ),
-          ),
+                  ),
+                )
+              : _HomeLinkGesture(
+                  onTap: open,
+                  child: SizedBox.expand(child: media),
+                ),
         ),
       ),
     );
@@ -2268,10 +2413,14 @@ Future<void> _precacheHomeNetworkImages(
 
 double _homeHeroHeightFor(
   BuildContext context, {
+  required bool showSales,
   bool showDrawDaySaleNotice = false,
 }) {
+  if (!showSales) return _homeFixedNavbarHeight(context) + 120;
+
   return _homeHeroBaseHeight +
       MediaQuery.paddingOf(context).top +
+      (MediaQuery.sizeOf(context).width < 340 ? 16 : 0) +
       (showDrawDaySaleNotice
           ? MediaQuery.sizeOf(context).width < 380
                 ? _homeDrawDayNoticeNarrowExtraHeight

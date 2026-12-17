@@ -112,6 +112,10 @@ class CustomerReservationController extends Controller
             return ApiErrorResponse::reservationUnavailable($request);
         }
 
+        if (($result['error'] ?? null) === 'lottery_sales_disabled') {
+            return ApiErrorResponse::lotterySalesDisabled($request);
+        }
+
         if (($result['error'] ?? null) === 'resource_conflict') {
             return ApiErrorResponse::resourceConflict($request);
         }

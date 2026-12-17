@@ -7,6 +7,7 @@ import 'package:customer_flutter/core/config/app_config.dart';
 import 'package:customer_flutter/core/i18n/app_locale.dart';
 import 'package:customer_flutter/core/i18n/customer_localizations.dart';
 import 'package:customer_flutter/core/network/api_client.dart';
+import 'package:customer_flutter/core/navigation/customer_back_navigation.dart';
 import 'package:customer_flutter/core/security/biometric_auth_service.dart';
 import 'package:customer_flutter/core/tenant/mobile_bootstrap_controller.dart';
 import 'package:customer_flutter/core/theme/app_theme.dart';
@@ -25,6 +26,252 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 void main() {
+  const siamblend = AppConfig(
+    apiBaseUrl: '/api/v1',
+    defaultLocale: 'th-TH',
+    tenantHost: 'siamblend.com',
+  );
+  testWidgets(
+    'Siamblend search keeps positions, submitted criteria and store through clear and refresh',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final lottery = _FakeLotteryRepository();
+      final router = _lotteryRouter(
+        initialLocation: '/buy/search?store_id=a&store_name=Shop',
+      );
+      await _pumpLotteryApp(
+        tester,
+        router: router,
+        lottery: lottery,
+        config: siamblend,
+      );
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(6));
+      await tester.tap(find.text('ค้นหาเลข'));
+      await tester.pumpAndSettle();
+      expect(lottery.searchCount, 0);
+      expect(
+        find.text('กรอกบางหลักหรือครบ 6 หลักเพื่อค้นหาสลาก'),
+        findsOneWidget,
+      );
+      await tester.enterText(fields.first, '2');
+      await tester.tap(find.text('ค้นหาเลข'));
+      await tester.pumpAndSettle();
+      expect(lottery.lastDigits, ['2', '', '', '', '', '']);
+      expect(find.text('ร้านทดสอบ'), findsOneWidget);
+      final row = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('lottery-stock-row-local-stock-1')),
+      );
+      expect(
+        (row.decoration as BoxDecoration).borderRadius,
+        BorderRadius.circular(16),
+      );
+      await tester.enterText(fields.first, '');
+      await tester.enterText(fields.last, '2');
+      await tester.tap(find.text('แสดงเลขใหม่'));
+      await tester.pumpAndSettle();
+      expect(lottery.lastDigits, ['2', '', '', '', '', '']);
+      await tester.tap(find.text('ค้นหาเลข'));
+      await tester.pumpAndSettle();
+      expect(lottery.lastDigits, ['', '', '', '', '', '2']);
+      expect(lottery.lastStoreId, 'a');
+      expect(
+        router.routeInformationProvider.value.uri.queryParameters['d6'],
+        '2',
+      );
+      await tester.tap(find.text('ล้างค่า'));
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.queryParameters, {
+        'store_id': 'a',
+        'store_name': 'Shop',
+      });
+      expect(find.text('ผลการค้นหาเลข'), findsNothing);
+      await tester.enterText(fields.first, '0');
+      await tester.enterText(fields.at(2), '3');
+      await tester.enterText(fields.last, '0');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(lottery.lastDigits, ['0', '', '3', '', '', '0']);
+      for (final size in const [
+        Size(320, 690),
+        Size(375, 812),
+        Size(390, 844),
+        Size(768, 1024),
+        Size(1280, 720),
+        Size(1280, 800),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('เลือก'), findsOneWidget);
+      }
+      tester.view.physicalSize = const Size(320, 690);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('เลือก'));
+      await tester.tap(find.text('เลือก'));
+      await tester.pumpAndSettle();
+      expect(lottery.reserveCount, 1);
+      expect(find.text('เอาออก'), findsOneWidget);
+      await tester.tap(find.text('เอาออก'));
+      await tester.pumpAndSettle();
+      expect(lottery.releaseCount, 1);
+    },
+  );
+
+  testWidgets(
+    'Siamblend full number highlights all positions and keeps duplicate stock items',
+    (tester) async {
+      final lottery = _DuplicateBrowseLotteryRepository();
+      final router = _lotteryRouter(
+        initialLocation: '/buy/search?number=123123&d1=9',
+      );
+      await _pumpLotteryApp(
+        tester,
+        router: router,
+        lottery: lottery,
+        config: siamblend,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('ดูเลขนี้เพิ่ม'), findsNothing);
+      expect(find.text('เลือก'), findsWidgets);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        '1',
+      );
+      for (var index = 1; index <= 6; index++) {
+        final digit = tester.widget<Container>(
+          find.byKey(ValueKey('ticket-digit-$index')).first,
+        );
+        expect((digit.decoration as BoxDecoration).gradient, isNotNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'Siamblend ignores earlier responses after only the digit position changes',
+    (tester) async {
+      final lottery = _DelayedInitialLotteryRepository();
+      final router = _lotteryRouter(initialLocation: '/buy/search?d1=2');
+      await _pumpLotteryApp(
+        tester,
+        router: router,
+        lottery: lottery,
+        config: siamblend,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(lottery.searchCount, 1);
+      router.go('/buy/search?d6=2');
+      await tester.pumpAndSettle();
+      expect(lottery.lastDigits, ['', '', '', '', '', '2']);
+      expect(
+        find.byKey(const ValueKey('lottery-stock-row-last')),
+        findsOneWidget,
+      );
+      lottery.completeSearch();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('lottery-stock-row-local-stock-1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('lottery-stock-row-last')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Siamblend query edits do not become back destinations', (
+    tester,
+  ) async {
+    final router = _lotteryRouter(initialLocation: '/');
+    customerBackNavigationHistory.attach(router);
+    addTearDown(() => customerBackNavigationHistory.detach(router));
+    await _pumpLotteryApp(
+      tester,
+      router: router,
+      lottery: _FakeLotteryRepository(),
+      config: siamblend,
+    );
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>('/buy/search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '7');
+    await tester.tap(find.text('ค้นหาเลข'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ดูเลขนี้เพิ่ม'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('ย้อนกลับ'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      '7',
+    );
+    await tester.tap(find.text('ล้างค่า'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('ย้อนกลับ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home route'), findsOneWidget);
+  });
+
+  for (final reserve in [false, true]) {
+    testWidgets(
+      'Siamblend handles disabled sales during ${reserve ? "reservation" : "search"}',
+      (tester) async {
+        final lottery = reserve
+            ? _DisabledReservationRepository()
+            : _FailingSearchLotteryRepository(_salesOff());
+        final router = _lotteryRouter(initialLocation: '/buy/search?d1=2');
+        await _pumpLotteryApp(
+          tester,
+          router: router,
+          lottery: lottery,
+          config: siamblend,
+        );
+        await tester.pumpAndSettle();
+        if (reserve) {
+          await tester.tap(find.text('เลือก'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Home route'), findsOneWidget);
+        expect(find.text('เลือก'), findsNothing);
+        expect(lottery.searchCount, 1);
+      },
+    );
+  }
+
+  testWidgets('Siamblend rejects stale stock after the current game changes', (
+    tester,
+  ) async {
+    final lottery = _FakeLotteryRepository();
+    final result = _FakeResultRepository();
+    final router = _lotteryRouter(initialLocation: '/buy/search?d1=2');
+    await _pumpLotteryApp(
+      tester,
+      router: router,
+      lottery: lottery,
+      config: siamblend,
+      result: result,
+    );
+    await tester.pumpAndSettle();
+    result.gameId = 'game_2';
+    await tester.tap(find.text('เลือก'));
+    await tester.pumpAndSettle();
+    expect(lottery.reserveCount, 0);
+    expect(lottery.searchCount, 2);
+    expect(lottery.lastGameId, 'game_2');
+  });
+
   testWidgets('search page restores digit filters into six Nuxt-style boxes', (
     tester,
   ) async {
@@ -720,7 +967,7 @@ void main() {
     },
   );
 
-  testWidgets('stock list loads the next page when it is near the bottom', (
+  testWidgets('stock list loads the next page when first page is short', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 640));
@@ -730,11 +977,6 @@ void main() {
     final router = _lotteryRouter(initialLocation: '/buy/search?d1=2');
 
     await _pumpLotteryApp(tester, router: router, lottery: lottery);
-    await tester.pumpAndSettle();
-
-    expect(lottery.searchCount, 1);
-
-    await tester.drag(find.byType(ListView), const Offset(0, -1200));
     await tester.pumpAndSettle();
 
     expect(lottery.searchCount, 2);
@@ -806,12 +1048,6 @@ void main() {
 
     await _pumpLotteryApp(tester, router: router, lottery: lottery);
     await tester.pumpAndSettle();
-
-    expect(lottery.searchCount, 1);
-
-    await tester.drag(find.byType(ListView), const Offset(0, -1200));
-    await tester.pump();
-    await tester.pump();
 
     expect(lottery.searchCount, 2);
     expect(lottery.lastCursor, 'cursor_1');
@@ -1067,17 +1303,11 @@ void main() {
     await _pumpLotteryApp(tester, router: router, lottery: lottery);
     await tester.pumpAndSettle();
 
-    expect(lottery.searchCount, 1);
-    expect(lottery.lastCursor, isEmpty);
-    expect(lottery.lastStoreId, 'store_1');
-    expect(lottery.lastRandomSeed, isEmpty);
-
-    await tester.drag(find.byType(ListView), const Offset(0, -1200));
-    await tester.pumpAndSettle();
-
+    // One short page should fill the viewport by loading the next page.
     expect(lottery.searchCount, 2);
     expect(lottery.lastCursor, 'cursor_1');
     expect(lottery.lastStoreId, 'store_1');
+    expect(lottery.lastRandomSeed, isEmpty);
     expect(lottery.randomSeeds, ['', '']);
     expect(find.text('เลือก'), findsNWidgets(2));
     expect(find.text('แสดงเลขใหม่'), findsNothing);
@@ -1109,6 +1339,10 @@ GoRouter _lotteryRouter({required String initialLocation}) {
   return GoRouter(
     initialLocation: initialLocation,
     routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => const Scaffold(body: Text('Home route')),
+      ),
       GoRoute(
         path: '/buy/search',
         builder: (context, state) =>
@@ -1154,6 +1388,8 @@ Future<void> _pumpLotteryApp(
   required LotteryRepository lottery,
   AuthTokenStore? tokenStore,
   AuthController? authController,
+  AppConfig config = _testConfig,
+  ResultRepository? result,
 }) {
   final effectiveTokenStore = tokenStore ?? AuthTokenStore();
   final effectiveAuthController =
@@ -1161,10 +1397,12 @@ Future<void> _pumpLotteryApp(
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(_testConfig),
+        appConfigProvider.overrideWithValue(config),
         authTokenStoreProvider.overrideWithValue(effectiveTokenStore),
         authControllerProvider.overrideWith((_) => effectiveAuthController),
-        resultRepositoryProvider.overrideWithValue(_FakeResultRepository()),
+        resultRepositoryProvider.overrideWithValue(
+          result ?? _FakeResultRepository(),
+        ),
         lotteryRepositoryProvider.overrideWithValue(lottery),
         mobileBootstrapProvider.overrideWith((_) async => _mobileBootstrap()),
       ],
@@ -1266,11 +1504,12 @@ Finder _lotteryStockSkeletons() {
 
 class _FakeResultRepository extends ResultRepository {
   _FakeResultRepository() : super(_testApiClient());
+  String gameId = 'game_1';
 
   @override
   Future<CurrentGame?> currentGame() async {
-    return const CurrentGame(
-      id: 'game_1',
+    return CurrentGame(
+      id: gameId,
       name: 'งวดทดสอบ',
       status: 'open',
       drawAt: '2026-07-01T17:00:00+07:00',
@@ -1289,6 +1528,7 @@ class _FakeLotteryRepository extends LotteryRepository {
   List<String> lastDigits = const [];
   List<String> randomSeeds = const [];
   String lastStoreId = '';
+  String lastGameId = '';
   String lastCursor = '';
   String lastRandomSeed = '';
 
@@ -1303,6 +1543,7 @@ class _FakeLotteryRepository extends LotteryRepository {
     int limit = 20,
   }) async {
     searchCount++;
+    lastGameId = gameId;
     lastDigits = List<String>.from(digits);
     lastStoreId = storeId;
     lastCursor = cursor;
@@ -1658,6 +1899,17 @@ class _DelayedInitialLotteryRepository extends _FakeLotteryRepository {
     lastCursor = cursor;
     lastRandomSeed = randomSeed;
     randomSeeds = [...randomSeeds, randomSeed];
+    if (searchCount > 1) {
+      return Future.value(
+        LotteryStockPage(
+          gameId: gameId,
+          items: [_stockItem(number: '000002', localStockItemId: 'last')],
+          hasMore: false,
+          nextCursor: '',
+          sellerName: '',
+        ),
+      );
+    }
     return _searchCompleter.future;
   }
 }
@@ -1808,4 +2060,28 @@ ApiClient _testApiClient([AuthTokenStore? tokenStore]) {
     tokenStore ?? AuthTokenStore(),
     localeTag: 'th-TH',
   );
+}
+
+DioException _salesOff() {
+  final request = RequestOptions(path: '/public/stock/search');
+  return DioException(
+    requestOptions: request,
+    response: Response(
+      requestOptions: request,
+      statusCode: 409,
+      data: const {
+        'error': {'code': 'lottery_sales_disabled'},
+      },
+    ),
+  );
+}
+
+class _DisabledReservationRepository extends _FakeLotteryRepository {
+  @override
+  Future<LotteryReservation> reserve({
+    required String gameId,
+    required LotteryStockItem item,
+  }) async {
+    throw _salesOff();
+  }
 }

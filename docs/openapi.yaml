@@ -248,6 +248,12 @@ paths:
         - $ref: "#/components/parameters/TenantHostHeader"
         - $ref: "#/components/parameters/RequestIdHeader"
         - $ref: "#/components/parameters/LimitQuery"
+        - name: number_source
+          in: query
+          schema:
+            type: string
+            enum: [creator, news]
+          description: Filter published articles by the source of the numbers mentioned.
       responses:
         "200":
           description: Tenant public news items
@@ -389,6 +395,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Game"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/MaintenanceActive"
+
+  /public/games/broadcasts:
+    get:
+      tags: [Public Tenant]
+      security: []
+      summary: Current draw broadcast and three most recent saved replays
+      parameters:
+        - $ref: "#/components/parameters/TenantHostHeader"
+      responses:
+        "200":
+          description: Current or next scheduled broadcast and previous published draws with YouTube links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [current, history]
+                properties:
+                  current:
+                    type: object
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/DrawBroadcast"
+                  history:
+                    type: array
+                    maxItems: 3
+                    items:
+                      $ref: "#/components/schemas/DrawBroadcast"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -4820,6 +4857,7 @@ paths:
     patch:
       tags: [Central Admin]
       summary: Update game lifecycle configuration
+      description: Set youtube_live_url to a YouTube video URL for this draw, or send an empty string to clear it.
       parameters:
         - $ref: "#/components/parameters/CentralAdminScopeHeader"
         - $ref: "#/components/parameters/RequestIdHeader"
@@ -16628,6 +16666,11 @@ components:
         draw_at:
           type: string
           format: date-time
+        youtube_live_url:
+          type: string
+          format: uri
+          nullable: true
+          description: YouTube video for this draw, returned by Central game management.
         close_at:
           type: string
           format: date-time
@@ -16659,9 +16702,30 @@ components:
           type: string
           format: date-time
           description: Game code is generated from this draw date in Bangkok time as DDMMBBBB, where BBBB is the Buddhist year.
+        youtube_live_url:
+          type: string
+          format: uri
+          nullable: true
         close_at:
           type: string
           format: date-time
+    DrawBroadcast:
+      type: object
+      required: [game_id, game_name, draw_at, youtube_url, status]
+      properties:
+        game_id:
+          type: string
+        game_name:
+          type: string
+        draw_at:
+          type: string
+          format: date-time
+        youtube_url:
+          type: string
+          format: uri
+        status:
+          type: string
+          enum: [scheduled, live, replay]
     CreateAllocationRequest:
       type: object
       required: [partner_id, game_id, allocation_percent]

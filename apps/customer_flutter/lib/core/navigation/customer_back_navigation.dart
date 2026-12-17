@@ -42,6 +42,16 @@ class CustomerBackNavigationHistory {
     return null;
   }
 
+  void _recordPop(GoRouter router) {
+    if (!identical(_router, router)) return;
+    // A pushed route can keep the underlying URL. Consume only that push,
+    // even when the browser already reports the destination of the pop.
+    if (_previousLocations.isNotEmpty) {
+      _currentLocation = _previousLocations.removeLast();
+    }
+    _suppressNextTransition = false;
+  }
+
   void suppressNextTransition(GoRouter router) {
     if (!identical(_router, router)) return;
     _suppressNextTransition = true;
@@ -101,14 +111,14 @@ void navigateCustomerBack(
   required String fallbackPath,
 }) {
   final router = GoRouter.of(context);
-  final previous = customerBackNavigationHistory.takePrevious(router);
-  customerBackNavigationHistory.suppressNextTransition(router);
-
   if (router.canPop()) {
+    customerBackNavigationHistory._recordPop(router);
     context.pop();
     return;
   }
 
+  final previous = customerBackNavigationHistory.takePrevious(router);
+  customerBackNavigationHistory.suppressNextTransition(router);
   final current = router.routeInformationProvider.value.uri.toString();
   final fallback = _safeCustomerBackPath(fallbackPath);
   final candidate = previous == null || previous == current

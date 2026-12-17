@@ -477,6 +477,62 @@ class CustomerLocalizations {
   String get homeTitle => _text('home.title');
   String get homeActivities => _text('home.activities');
   String get homeNews => _text('home.news');
+  String get homeShortcuts => _text('home.shortcuts');
+  String homeShortcutLabel(String id) => _text('home.shortcut.$id');
+  String get homeShortcutComingSoon => _text('home.shortcut.coming_soon');
+  String get creatorsIntro => _text('creators.intro');
+  String get creatorsPicks => _text('creators.picks');
+  String get creatorsNoPicks => _text('creators.no_picks');
+  String get creatorsCompose => _text('creators.compose');
+  String get creatorsPublic => _text('creators.public');
+  String get creatorsHint => _text('creators.hint');
+  String get creatorsSignIn => _text('creators.sign_in');
+  String get creatorsAttach => _text('creators.attach');
+  String get creatorsPhotoLimit => _text('creators.photo_limit');
+  String get creatorsPhotoError => _text('creators.photo_error');
+  String get creatorsRemovePhoto => _text('creators.remove_photo');
+  String get creatorsPost => _text('creators.post');
+  String get creatorsPosted => _text('creators.posted');
+  String get creatorsFailed => _text('creators.failed');
+  String get creatorsLatest => _text('creators.latest');
+  String get creatorsArchive => _text('creators.archive');
+  String get creatorsAll => _text('creators.all');
+  String get creatorsMembers => _text('creators.members');
+  String get creatorsFollowing => _text('creators.following');
+  String get creatorsFollow => _text('creators.follow');
+  String get creatorsFollowed => _text('creators.followed');
+  String get creatorsEmpty => _text('creators.empty');
+  String get creatorsFollowHint => _text('creators.follow_hint');
+  String get creatorsMember => _text('creators.member');
+  String get creatorsCreator => _text('creators.creator');
+  String get creatorsRemove => _text('creators.remove');
+  String get creatorsConfirmRemove => _text('creators.confirm_remove');
+  String get creatorsRefresh => _text('creators.refresh');
+  String get creatorsRead => _text('creators.read');
+  String get creatorsViewPhoto => _text('creators.view_photo');
+  String get dreamIntro => _text('dreams.intro');
+  String get dreamSearch => _text('dreams.search');
+  String get dreamHint => _text('dreams.hint');
+  String get dreamClear => _text('dreams.clear');
+  String get dreamBrowse => _text('dreams.browse');
+  String get dreamAll => _text('dreams.all');
+  String get dreamResult => _text('dreams.result');
+  String get dreamNumbers => _text('dreams.numbers');
+  String get dreamNotice => _text('dreams.notice');
+  String get dreamEmpty => _text('dreams.empty');
+  String get dreamEmptyHint => _text('dreams.empty_hint');
+  String get dreamRelated => _text('dreams.related');
+  String get dreamCategory => _text('dreams.category');
+  String dreamCategoryLabel(String id) => _text('dreams.category.$id');
+  String get luckyNumbersIntro => _text('lucky_numbers.intro');
+  String get luckyNumbersFromCreator => _text('lucky_numbers.from_creator');
+  String get luckyNumbersFromNews => _text('lucky_numbers.from_news');
+  String get luckyNumbersMentioned => _text('lucky_numbers.mentioned');
+  String get luckyNumbersEmpty => _text('lucky_numbers.empty');
+  String get luckyNumbersReadSource => _text('lucky_numbers.read_source');
+  String get homeLotteryNews => _text('home.lottery_news');
+  String get homePreviousNews => _text('home.news.previous');
+  String get homeNextNews => _text('home.news.next');
   String get homeActionTopup => _text('home.action.topup');
   String get homeActionTickets => _text('home.action.tickets');
   String get homeActionClaim => _text('home.action.claim');
@@ -493,6 +549,13 @@ class CustomerLocalizations {
   String get homeScanLotteryTitle => _text('home.scan_lottery.title');
   String get homeGuestTitle => _text('home.guest.title');
   String get homeGuestSubtitle => _text('home.guest.subtitle');
+  String get homeLatestResults => _text('home.latest_results');
+  String lotteryDigitPosition(int position) =>
+      _text('lottery.search.position').replaceAll('{position}', '$position');
+  String lotteryFilledCount(int count) =>
+      _text('lottery.search.filled').replaceAll('{count}', '$count');
+  String lotteryMatchPositions(String positions) =>
+      _text('lottery.search.matches').replaceAll('{positions}', positions);
   String get homeResultsTitle => _text('home.results.title');
   String get homeResultsSubtitle => _text('home.results.subtitle');
   String get homeNewsTitle => _text('home.news_card.title');
@@ -513,6 +576,30 @@ class CustomerLocalizations {
   String get resultPendingDrawDate => _text('result.pending_draw_date');
   String get resultUnofficial => _text('result.unofficial');
   String get resultWaitingTitle => _text('result.waiting_title');
+  String get ticketCheckIntro => _text('result.check.intro');
+  String get ticketCheckFormTitle => _text('result.check.form_title');
+  String get ticketCheckDrawLabel => _text('result.check.draw');
+  String get ticketCheckNumberLabel => _text('result.check.number');
+  String get ticketCheckInvalid => _text('result.check.invalid');
+  String get ticketCheckSubmit => _text('result.check.submit');
+  String get ticketCheckWon => _text('result.check.won');
+  String get ticketCheckNotWon => _text('result.check.not_won');
+  String get ticketCheckPending => _text('result.check.pending');
+  String get ticketCheckIncomplete => _text('result.check.incomplete');
+  String get resultStatsIntro => _text('result.stats.intro');
+  String get resultStatsPrizeLabel => _text('result.stats.prize');
+  String get resultStatsRangeLabel => _text('result.stats.range');
+  String get resultStatsRepeatTitle => _text('result.stats.repeat_title');
+  String get resultStatsNoRepeats => _text('result.stats.no_repeats');
+  String get resultStatsNoNumbers => _text('result.stats.no_numbers');
+  String get resultStatsByDraw => _text('result.stats.by_draw');
+  String resultStatsDraws(int count) =>
+      _text('result.stats.draws').replaceAll('{count}', '$count');
+  String resultStatsTimes(int count) =>
+      _text('result.stats.times').replaceAll('{count}', '$count');
+  String resultDrawTime(String time) =>
+      _text('result.draw_time').replaceAll('{time}', time);
+
   String resultDrawDate(String value) {
     return _text('result.draw_date').replaceAll('{date}', value);
   }
@@ -547,6 +634,14 @@ class CustomerLocalizations {
   String get waitingResultPlaceholder => _text('waiting_result.placeholder');
   String get waitingResultLiveTitle => _text('waiting_result.live.title');
   String get waitingResultLiveEmpty => _text('waiting_result.live.empty');
+  String get waitingResultLiveNow => _text('waiting_result.live.now');
+  String get waitingResultLiveScheduled =>
+      _text('waiting_result.live.scheduled');
+  String get waitingResultLiveHistory => _text('waiting_result.live.history');
+  String get waitingResultLiveHistoryEmpty =>
+      _text('waiting_result.live.history_empty');
+  String get waitingResultLiveYoutube => _text('waiting_result.live.youtube');
+  String get waitingResultLiveRetry => _text('waiting_result.live.retry');
   String get waitingResultLiveOpen => _text('waiting_result.live.open');
   String get waitingResultLiveOpenFailed =>
       _text('waiting_result.live.open_failed');
@@ -924,6 +1019,7 @@ class CustomerLocalizations {
   String get checkoutLoadFailedTitle => _text('checkout.load_failed_title');
   String get checkoutPreparing => _text('checkout.preparing');
   String get checkoutNoPaymentTitle => _text('checkout.no_payment_title');
+  String get checkoutNoPaymentMethods => _text('checkout.no_payment_methods');
   String get checkoutNoPaymentMessage => _text('checkout.no_payment_message');
   String get checkoutBackToBuy => _text('checkout.back_to_buy');
   String get checkoutInsufficientTitle => _text('checkout.insufficient.title');
@@ -3092,6 +3188,11 @@ const _localizedValues = <String, Map<String, String>>{
     'routes.result.description':
         'ผลสดอย่างไม่เป็นทางการและผลรางวัลที่เผยแพร่แล้ว',
     'routes.result_full.title': 'ผลรางวัลแบบเต็ม',
+    'routes.result_check.title': 'ตรวจหวย',
+    'routes.result_statistics.title': 'สถิติย้อนหลัง',
+    'routes.creators.title': 'เจ้าแม่และสำนัก',
+    'routes.dreams.title': 'สายมูทำนายฝัน',
+    'routes.lucky_numbers.title': 'เลขเด็ดเลขดัง',
     'routes.results.title': 'ผลรางวัล',
     'routes.results_full.title': 'ผลรางวัลแบบเต็ม',
     'routes.waiting_result.title': 'รอออกผล',
@@ -3454,6 +3555,75 @@ const _localizedValues = <String, Map<String, String>>{
     'home.title': 'หน้าหลัก',
     'home.activities': 'กิจกรรม',
     'home.news': 'ข่าวสาร',
+    'home.shortcuts': 'เมนูทางลัด',
+    'home.shortcut.creators': 'เจ้าแม่และสำนัก',
+    'home.shortcut.dreams': 'สายมูทำนายฝัน',
+    'home.shortcut.numbers': 'เลขเด็ดเลขดัง',
+    'creators.intro': 'ดูเลขแนะนำและแชร์โพสต์ของคุณ',
+    'creators.picks': 'เลขแนะนำจากเจ้าแม่',
+    'creators.no_picks': 'ยังไม่มีเลขแนะนำจากสำนัก',
+    'creators.compose': 'สร้างโพสต์',
+    'creators.public': 'ทุกคนจะเห็นโพสต์นี้และชื่อแฝงของคุณ',
+    'creators.hint': 'งวดนี้ชอบเลขอะไร หรือมีเรื่องอยากแชร์?',
+    'creators.sign_in': 'เข้าสู่ระบบเพื่อโพสต์และติดตาม',
+    'creators.attach': 'แนบรูป',
+    'creators.photo_limit': 'สูงสุด 6 รูป รูปละไม่เกิน 5 MB',
+    'creators.photo_error':
+        'เลือกรูป JPG, PNG, WebP หรือ GIF ได้สูงสุด 6 รูป รูปละไม่เกิน 5 MB',
+    'creators.remove_photo': 'เอารูปออก',
+    'creators.post': 'โพสต์',
+    'creators.posted': 'เผยแพร่โพสต์แล้ว',
+    'creators.failed': 'ทำรายการไม่สำเร็จ ลองอีกครั้ง',
+    'creators.latest': 'โพสต์ล่าสุด',
+    'creators.archive': 'สมุดย้อนหลัง',
+    'creators.all': 'ทั้งหมด',
+    'creators.members': 'โพสต์ลูกค้า',
+    'creators.following': 'ที่ติดตาม',
+    'creators.follow': 'ติดตาม',
+    'creators.followed': 'ติดตามแล้ว',
+    'creators.empty': 'ยังไม่มีโพสต์ในหมวดนี้',
+    'creators.follow_hint': 'กดติดตามที่โพสต์ของเจ้าแม่เพื่อดูโพสต์ที่นี่',
+    'creators.member': 'สมาชิก',
+    'creators.creator': 'สำนัก',
+    'creators.remove': 'ลบโพสต์',
+    'creators.confirm_remove': 'ลบโพสต์นี้พร้อมรูปทั้งหมดใช่ไหม?',
+    'creators.refresh': 'โหลดโพสต์ใหม่',
+    'creators.read': 'อ่านต่อ',
+    'creators.view_photo': 'ดูรูปเต็ม',
+    'dreams.intro': 'เมื่อคืนฝันว่าอะไร? ลองค้นหาความหมายและเลขตามความเชื่อ',
+    'dreams.search': 'ค้นหาความฝัน',
+    'dreams.hint': 'เช่น ฝันเห็นงู หรือ ฝันว่าน้ำท่วม',
+    'dreams.clear': 'ล้างคำค้นหา',
+    'dreams.browse': 'ดูคำฝันทั้งหมด',
+    'dreams.all': 'ทั้งหมด',
+    'dreams.result': 'คำทำนายตามความเชื่อ',
+    'dreams.numbers': 'เลขตามตำรา',
+    'dreams.notice':
+        'คำทำนายเป็นความเชื่อส่วนบุคคล ใช้เพื่อความบันเทิง ไม่สามารถทำนายผลสลากได้',
+    'dreams.empty': 'ยังไม่พบคำฝันนี้',
+    'dreams.empty_hint': 'ลองพิมพ์คำสั้น ๆ เช่น ช้าง หรือเลือกจากหมวดคำฝัน',
+    'dreams.related': 'คำฝันที่เกี่ยวข้อง',
+    'dreams.category': 'หมวดคำฝัน',
+    'dreams.category.animals': 'สัตว์',
+    'dreams.category.nature': 'ธรรมชาติ',
+    'dreams.category.people': 'คนและความสัมพันธ์',
+    'dreams.category.places': 'บ้านและการเดินทาง',
+    'dreams.category.wealth': 'เงินและสิ่งของ',
+    'dreams.category.self': 'ตัวเราและร่างกาย',
+    'dreams.category.spirit': 'สิ่งศักดิ์สิทธิ์และวิญญาณ',
+    'lucky_numbers.intro': 'รวมเลขที่ถูกพูดถึง พร้อมอ่านที่มาของแต่ละรายการ',
+    'lucky_numbers.from_creator': 'จากสำนัก',
+    'lucky_numbers.from_news': 'จากข่าว',
+    'lucky_numbers.mentioned': 'เลขที่ถูกพูดถึง',
+    'lucky_numbers.empty': 'ยังไม่มีรายการจากแหล่งนี้',
+    'lucky_numbers.read_source': 'ดูที่มา',
+    'home.shortcut.history': 'สถิติย้อนหลัง',
+    'home.shortcut.results': 'ตรวจหวย',
+    'home.shortcut.live': 'ถ่ายทอดสด',
+    'home.shortcut.coming_soon': 'เมนูนี้กำลังเตรียมเปิดให้ใช้งาน',
+    'home.lottery_news': 'ข่าวหวย',
+    'home.news.previous': 'ข่าวก่อนหน้า',
+    'home.news.next': 'ข่าวถัดไป',
     'home.action.topup': 'เติมเงิน',
     'home.action.tickets': 'สลากฯ',
     'home.action.claim': 'ขึ้นเงิน',
@@ -3470,12 +3640,35 @@ const _localizedValues = <String, Map<String, String>>{
     'home.scan_lottery.title': 'สแกนซื้อสลากฯ',
     'home.guest.title': 'เริ่มซื้อสลากดิจิทัล',
     'home.guest.subtitle': 'เข้าสู่ระบบหรือสมัครสมาชิกก่อนเลือกสลากและชำระเงิน',
+    'home.latest_results': 'ผลรางวัลล่าสุด',
+    'lottery.search.position': 'เลขหลักที่ {position}',
+    'lottery.search.filled': 'กรอกแล้ว {count} จาก 6 หลัก',
+    'lottery.search.matches': 'ตรงกับหลักที่ {positions}',
     'home.results.title': 'ผลรางวัลสลากฯ',
     'home.results.subtitle': 'ดูผลสดอย่างไม่เป็นทางการและผลย้อนหลัง',
     'home.news_card.title': 'ข่าวสาร',
     'home.news_card.subtitle': 'ประกาศและข่าวประชาสัมพันธ์จากร้านค้า',
     'result.title': 'ผลรางวัลสลากฯ',
     'result.full_title': 'ผลรางวัลแบบเต็ม',
+    'result.check.intro': 'เลือกงวดและตรวจเลขสลาก 6 หลัก',
+    'result.check.form_title': 'ตรวจสลากของคุณ',
+    'result.check.draw': 'งวดวันที่',
+    'result.check.number': 'เลขสลาก 6 หลัก',
+    'result.check.invalid': 'กรอกเลขสลากให้ครบ 6 หลัก',
+    'result.check.submit': 'ตรวจผล',
+    'result.check.won': 'ถูกรางวัล',
+    'result.check.not_won': 'ไม่ถูกรางวัล',
+    'result.check.pending': 'ยังยืนยันผลไม่ได้',
+    'result.check.incomplete': 'ข้อมูลผลรางวัลบางประเภทยังไม่ครบ',
+    'result.stats.intro': 'ดูตัวเลขตามประเภทรางวัลและช่วงงวด',
+    'result.stats.prize': 'ประเภทรางวัล',
+    'result.stats.range': 'ช่วงงวด',
+    'result.stats.repeat_title': 'เลขที่ออกซ้ำ',
+    'result.stats.no_repeats': 'ไม่มีเลขซ้ำในช่วงนี้',
+    'result.stats.no_numbers': 'ยังไม่มีข้อมูลรางวัลประเภทนี้',
+    'result.stats.by_draw': 'ผลตามงวด',
+    'result.stats.draws': '{count} งวด',
+    'result.stats.times': '{count} ครั้ง',
     'result.full_header': 'ผลรางวัลงวดวันที่ {date}',
     'result.loading': 'กำลังโหลดผลรางวัล...',
     'result.load_failed_title': 'โหลดผลรางวัลไม่สำเร็จ',
@@ -3488,6 +3681,7 @@ const _localizedValues = <String, Map<String, String>>{
     'result.pending_draw_date': 'รอข้อมูลวันออกผล',
     'result.unofficial': 'ผลรางวัลนี้เป็นผลแสดงสดอย่างไม่เป็นทางการ',
     'result.waiting_title': 'กำลังรอออกผล',
+    'result.draw_time': '{time} น.',
     'result.draw_date': 'งวดวันที่ {date}',
     'result.prize_each': 'รางวัลละ {amount}',
     'result.reward.reward_1': 'รางวัลที่ 1',
@@ -3509,6 +3703,12 @@ const _localizedValues = <String, Map<String, String>>{
         'ระบบจะแสดงผลรางวัลเป็น xxxxxx จนกว่าจะมีผลประกาศ',
     'waiting_result.live.title': 'ถ่ายทอดสดประกาศผล',
     'waiting_result.live.empty': 'ระบบจะแสดงถ่ายทอดสดเมื่อพร้อมใช้งาน',
+    'waiting_result.live.now': 'กำลังถ่ายทอดสด',
+    'waiting_result.live.scheduled': 'รอเริ่มถ่ายทอดสด',
+    'waiting_result.live.history': 'ถ่ายทอดสดย้อนหลัง',
+    'waiting_result.live.history_empty': 'ยังไม่มีวิดีโอย้อนหลัง',
+    'waiting_result.live.youtube': 'ดูบน YouTube',
+    'waiting_result.live.retry': 'โหลดถ่ายทอดสดอีกครั้ง',
     'waiting_result.live.open': 'เปิดถ่ายทอดสด',
     'waiting_result.live.open_failed': 'ไม่สามารถเปิดถ่ายทอดสดได้',
     'maintenance.title': '{site} อยู่ระหว่างปิดปรับปรุง',
@@ -3800,6 +4000,8 @@ const _localizedValues = <String, Map<String, String>>{
     'checkout.load_failed_title': 'โหลดข้อมูลไม่สำเร็จ',
     'checkout.preparing': 'กำลังเตรียมรายการชำระเงิน...',
     'checkout.no_payment_title': 'ไม่มีรายการชำระเงิน',
+    'checkout.no_payment_methods':
+        'ขณะนี้ร้านค้ายังไม่มีช่องทางชำระเงินที่เปิดใช้งาน',
     'checkout.no_payment_message': 'ตะกร้าว่างหรือรายการจองหมดอายุแล้ว',
     'checkout.back_to_buy': 'กลับไปเลือกสลาก',
     'checkout.insufficient.title': 'ยอดเงินไม่เพียงพอ',
@@ -5135,6 +5337,11 @@ const _localizedValues = <String, Map<String, String>>{
     'routes.result.description':
         'Unofficial live results and published prize results',
     'routes.result_full.title': 'Full Results',
+    'routes.result_check.title': 'Check Lottery',
+    'routes.result_statistics.title': 'Draw Statistics',
+    'routes.creators.title': 'Fortune tellers',
+    'routes.dreams.title': 'Dream meanings',
+    'routes.lucky_numbers.title': 'Popular Numbers',
     'routes.results.title': 'Results',
     'routes.results_full.title': 'Full Results',
     'routes.waiting_result.title': 'Waiting for Results',
@@ -5510,6 +5717,78 @@ const _localizedValues = <String, Map<String, String>>{
     'home.title': 'Home',
     'home.activities': 'Activities',
     'home.news': 'News',
+    'home.shortcuts': 'Shortcuts',
+    'home.shortcut.creators': 'Fortune tellers',
+    'home.shortcut.dreams': 'Dream meanings',
+    'home.shortcut.numbers': 'Popular numbers',
+    'creators.intro': 'Explore picks and share your own posts',
+    'creators.picks': 'Creator picks',
+    'creators.no_picks': 'No picks from creators yet',
+    'creators.compose': 'Create post',
+    'creators.public': 'Your post and alias will be public',
+    'creators.hint': 'Which numbers do you like for this draw?',
+    'creators.sign_in': 'Sign in to post and follow',
+    'creators.attach': 'Add photos',
+    'creators.photo_limit': 'Up to 6 photos, 5 MB each',
+    'creators.photo_error':
+        'Choose up to 6 JPG, PNG, WebP or GIF files, up to 5 MB each',
+    'creators.remove_photo': 'Remove photo',
+    'creators.post': 'Post',
+    'creators.posted': 'Post published',
+    'creators.failed': 'Could not complete your request. Try again.',
+    'creators.latest': 'Latest posts',
+    'creators.archive': 'Past picks',
+    'creators.all': 'All',
+    'creators.members': 'Members',
+    'creators.following': 'Following',
+    'creators.follow': 'Follow',
+    'creators.followed': 'Following',
+    'creators.empty': 'No posts here yet',
+    'creators.follow_hint': 'Follow a creator to see their posts here',
+    'creators.member': 'Member',
+    'creators.creator': 'Creator',
+    'creators.remove': 'Delete post',
+    'creators.confirm_remove': 'Delete this post and all its photos?',
+    'creators.refresh': 'Refresh feed',
+    'creators.read': 'Read more',
+    'creators.view_photo': 'View photo',
+    'dreams.intro':
+        'What did you dream about? Explore Thai folklore and the numbers linked to each dream.',
+    'dreams.search': 'Search dreams',
+    'dreams.hint': 'Try snake or flood',
+    'dreams.clear': 'Clear search',
+    'dreams.browse': 'Browse dreams',
+    'dreams.all': 'All',
+    'dreams.result': 'Traditional interpretation',
+    'dreams.numbers': 'Traditional numbers',
+    'dreams.notice':
+        'These interpretations are for entertainment and cannot predict lottery results.',
+    'dreams.empty': 'No matching dream yet',
+    'dreams.empty_hint':
+        'Try a short keyword such as elephant or browse by category.',
+    'dreams.related': 'Related dreams',
+    'dreams.category': 'Dream categories',
+    'dreams.category.animals': 'Animals',
+    'dreams.category.nature': 'Nature',
+    'dreams.category.people': 'People and relationships',
+    'dreams.category.places': 'Home and travel',
+    'dreams.category.wealth': 'Money and belongings',
+    'dreams.category.self': 'Self and body',
+    'dreams.category.spirit': 'Faith and spirits',
+    'lucky_numbers.intro':
+        'See the numbers being discussed and read the original stories.',
+    'lucky_numbers.from_creator': 'From creators',
+    'lucky_numbers.from_news': 'From the news',
+    'lucky_numbers.mentioned': 'Numbers mentioned',
+    'lucky_numbers.empty': 'No posts from this source yet.',
+    'lucky_numbers.read_source': 'Read source',
+    'home.shortcut.history': 'Past results',
+    'home.shortcut.results': 'Check results',
+    'home.shortcut.live': 'Live draw',
+    'home.shortcut.coming_soon': 'This menu is coming soon',
+    'home.lottery_news': 'Lottery news',
+    'home.news.previous': 'Previous news',
+    'home.news.next': 'Next news',
     'home.action.topup': 'Top up',
     'home.action.tickets': 'Tickets',
     'home.action.claim': 'Claim',
@@ -5528,12 +5807,37 @@ const _localizedValues = <String, Map<String, String>>{
     'home.guest.title': 'Start buying digital lottery',
     'home.guest.subtitle':
         'Sign in or create an account before choosing and paying for tickets',
+    'home.latest_results': 'Latest results',
+    'lottery.search.position': 'Digit {position}',
+    'lottery.search.filled': '{count} of 6 digits entered',
+    'lottery.search.matches': 'Matching positions {positions}',
     'home.results.title': 'Lottery results',
     'home.results.subtitle': 'View unofficial live results and past results',
     'home.news_card.title': 'News',
     'home.news_card.subtitle': 'Announcements and updates from this store',
     'result.title': 'Lottery results',
     'result.full_title': 'Full lottery results',
+    'result.check.intro': 'Choose a draw and check your 6-digit ticket number',
+    'result.check.form_title': 'Check your ticket',
+    'result.check.draw': 'Draw date',
+    'result.check.number': '6-digit ticket number',
+    'result.check.invalid': 'Enter exactly 6 digits',
+    'result.check.submit': 'Check results',
+    'result.check.won': 'Winning ticket',
+    'result.check.not_won': 'No matching prizes',
+    'result.check.pending': 'Unable to confirm the result',
+    'result.check.incomplete':
+        'Results for some prize categories are incomplete',
+    'result.stats.intro':
+        'Look up past results by prize category and number of draws',
+    'result.stats.prize': 'Prize category',
+    'result.stats.range': 'Draw range',
+    'result.stats.repeat_title': 'Repeated numbers',
+    'result.stats.no_repeats': 'No repeated numbers in this range',
+    'result.stats.no_numbers': 'No results for this prize category',
+    'result.stats.by_draw': 'Results by draw',
+    'result.stats.draws': '{count} draws',
+    'result.stats.times': '{count} times',
     'result.full_header': 'Lottery results for {date}',
     'result.loading': 'Loading lottery results...',
     'result.load_failed_title': 'Could not load lottery results',
@@ -5546,6 +5850,7 @@ const _localizedValues = <String, Map<String, String>>{
     'result.pending_draw_date': 'Draw date pending',
     'result.unofficial': 'These are unofficial live results.',
     'result.waiting_title': 'Waiting for result announcement',
+    'result.draw_time': '{time}',
     'result.draw_date': 'Draw date {date}',
     'result.prize_each': '{amount} per prize',
     'result.reward.reward_1': 'First prize',
@@ -5567,6 +5872,12 @@ const _localizedValues = <String, Map<String, String>>{
         'Prize numbers will display as xxxxxx until results are announced.',
     'waiting_result.live.title': 'Live result broadcast',
     'waiting_result.live.empty': 'The live broadcast will appear when ready.',
+    'waiting_result.live.now': 'Live now',
+    'waiting_result.live.scheduled': 'Waiting for the broadcast to start',
+    'waiting_result.live.history': 'Draw replays',
+    'waiting_result.live.history_empty': 'No replays yet',
+    'waiting_result.live.youtube': 'Watch on YouTube',
+    'waiting_result.live.retry': 'Reload broadcasts',
     'waiting_result.live.open': 'Open live broadcast',
     'waiting_result.live.open_failed': 'Unable to open live broadcast',
     'maintenance.title': '{site} is under maintenance',
@@ -5863,6 +6174,8 @@ const _localizedValues = <String, Map<String, String>>{
     'checkout.load_failed_title': 'Could not load checkout',
     'checkout.preparing': 'Preparing payment item...',
     'checkout.no_payment_title': 'No checkout item',
+    'checkout.no_payment_methods':
+        'This store currently has no active payment methods.',
     'checkout.no_payment_message':
         'Your cart is empty or the reservation has expired.',
     'checkout.back_to_buy': 'Back to ticket search',

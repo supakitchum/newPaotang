@@ -17,6 +17,16 @@ final currentResultProvider = FutureProvider.autoDispose<RewardResultBundle>((
   return ref.watch(resultRepositoryProvider).current();
 });
 
+final publishedDrawsProvider =
+    FutureProvider.autoDispose<List<RewardResultGame>>((ref) async {
+      final draws = await ref
+          .watch(resultRepositoryProvider)
+          .publishedHistory(limit: 10);
+      return draws
+          .where((draw) => draw.isPublished && draw.id.isNotEmpty)
+          .toList(growable: false);
+    });
+
 final resultDetailProvider = FutureProvider.autoDispose
     .family<RewardResultBundle, String?>((ref, id) {
       ref.keepForCustomerNavigation();
@@ -112,6 +122,27 @@ class ResultRepository {
     );
   }
 
+  Future<List<RewardResultGame>> publishedHistory({
+    String? excludeGameId,
+    int limit = 3,
+  }) async {
+    final normalizedExcludeGameId = excludeGameId?.trim() ?? '';
+    final response = await _api.get<Map<String, dynamic>>(
+      '/public/results/history',
+      query: {
+        'limit': limit,
+        if (normalizedExcludeGameId.isNotEmpty)
+          'exclude_game_id': normalizedExcludeGameId,
+      },
+      auth: false,
+    );
+    return unwrapDataList(response.data)
+        .map(RewardResultGame.fromPublicSummary)
+        .where((result) => result.id != normalizedExcludeGameId)
+        .take(limit)
+        .toList(growable: false);
+  }
+
   Future<CurrentGame?> _currentGameForResults() async {
     try {
       return await _loadCurrentGame();
@@ -155,20 +186,7 @@ class ResultRepository {
   }) async {
     final normalizedExcludeGameId = excludeGameId?.trim() ?? '';
     try {
-      final response = await _api.get<Map<String, dynamic>>(
-        '/public/results/history',
-        query: {
-          'limit': limit,
-          if (normalizedExcludeGameId.isNotEmpty)
-            'exclude_game_id': normalizedExcludeGameId,
-        },
-        auth: false,
-      );
-      return unwrapDataList(response.data)
-          .map(RewardResultGame.fromPublicSummary)
-          .where((result) => result.id != normalizedExcludeGameId)
-          .take(limit)
-          .toList(growable: false);
+      return await publishedHistory(excludeGameId: excludeGameId, limit: limit);
     } catch (error) {
       if (_isOperationalResultError(error)) rethrow;
     }

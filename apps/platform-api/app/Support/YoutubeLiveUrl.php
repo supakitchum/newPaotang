@@ -4,6 +4,13 @@ namespace App\Support;
 
 class YoutubeLiveUrl
 {
+    public static function watchUrl(mixed $value): ?string
+    {
+        $embedUrl = self::embedUrl($value);
+
+        return $embedUrl === '' ? null : 'https://www.youtube.com/watch?v='.basename($embedUrl);
+    }
+
     public static function embedUrl(mixed $value): string
     {
         if (! is_string($value)) {

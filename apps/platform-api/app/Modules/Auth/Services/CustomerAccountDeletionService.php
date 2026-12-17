@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerAccountDeletionRequest;
 use App\Models\CustomerAuthSession;
 use App\Modules\CustomerNotifications\Services\CustomerNotificationService;
+use App\Modules\PublicSite\Services\CreatorPostService;
 use App\Modules\SmsOtp\Services\SmsOtpService;
 use App\Shared\Auth\CustomerSessionContext;
 use Illuminate\Http\Request;
@@ -397,6 +398,11 @@ class CustomerAccountDeletionService
                 ->where('customer_id', $request->customer_id)
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => $now, 'revoked_reason' => 'account_deleted', 'updated_at' => $now]);
+            if (Schema::hasTable('creator_posts')) {
+                app(CreatorPostService::class)->remove((string) $request->tenant_id, (string) $request->customer_id);
+                DB::table('creator_follows')->where('tenant_id', $request->tenant_id)
+                    ->where('customer_id', $request->customer_id)->delete();
+            }
             $this->revokeCredentials((string) $request->tenant_id, (string) $request->customer_id, $now);
             $request->forceFill([
                 'status' => 'completed',

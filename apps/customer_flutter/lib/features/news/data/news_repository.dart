@@ -26,6 +26,17 @@ final newsDetailProvider = FutureProvider.autoDispose.family<NewsItem, String>((
   return ref.watch(newsRepositoryProvider).detail(slug);
 });
 
+final numberMentionsProvider = FutureProvider.autoDispose
+    .family<List<NewsItem>, NumberMentionSource>((ref, source) async {
+      ref.keepForCustomerNavigation();
+      final page = await ref
+          .watch(newsRepositoryProvider)
+          .listPage(limit: 50, numberSource: source);
+      return page.items
+          .where((item) => item.numberMention?.source == source)
+          .toList(growable: false);
+    });
+
 class NewsRepository {
   const NewsRepository(this._api, this._resolveAssetUrl);
 
@@ -42,6 +53,7 @@ class NewsRepository {
   Future<NewsPage> listPage({
     int limit = defaultPageLimit,
     String cursor = '',
+    NumberMentionSource? numberSource,
   }) async {
     final response = await _api.get<Map<String, dynamic>>(
       '/public/news',
@@ -49,6 +61,7 @@ class NewsRepository {
       query: {
         'limit': limit,
         if (cursor.trim().isNotEmpty) 'cursor': cursor.trim(),
+        if (numberSource != null) 'number_source': numberSource.name,
       },
     );
     return NewsPage.fromJson(response.data, resolveAssetUrl: _resolveAssetUrl);

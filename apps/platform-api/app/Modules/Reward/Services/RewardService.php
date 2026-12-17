@@ -2,6 +2,7 @@
 
 namespace App\Modules\Reward\Services;
 
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Models\Customer;
 use App\Models\Game;
 use App\Models\RewardCheckBatch;
@@ -2238,6 +2239,11 @@ class RewardService
                 return ['error' => 'validation_failed'];
             }
 
+            if ($normalized['payout_method'] === 'wallet_credit'
+                && ! CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::WALLET)) {
+                return ['error' => 'customer_wallet_disabled'];
+            }
+
             if ($normalized['payout_method'] === 'bank_transfer' && ! $this->hasUsableBankAccount($normalized['bank_account'])) {
                 return ['error' => 'validation_failed'];
             }
@@ -3866,6 +3872,7 @@ class RewardService
             $grouped[$key][] = $row;
         }
 
+        $walletEnabledByTenant = [];
         foreach ($grouped as $ticketRows) {
             $ticketRows = $this->sortWinningRows($ticketRows);
             $winning = $ticketRows[0] ?? null;
@@ -3896,6 +3903,11 @@ class RewardService
                     continue;
                 }
             } else {
+                $walletEnabledByTenant[$tenantId] ??= CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::WALLET);
+                if (! $walletEnabledByTenant[$tenantId]) {
+                    continue;
+                }
+
                 $walletId = $this->customerAuth->ensurePrimaryWallet($tenantId, $customerId);
             }
 

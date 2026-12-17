@@ -443,6 +443,7 @@ class CustomerAuthController extends Controller
             'pin_invalid' => ApiErrorResponse::make($request, 422, 'pin_invalid', 'The customer PIN is incorrect.'),
             'pin_assertion_invalid' => ApiErrorResponse::make($request, 403, 'pin_assertion_invalid', 'The biometric PIN assertion is invalid or expired.'),
             'password_invalid' => ApiErrorResponse::make($request, 422, 'password_invalid', 'The account password is incorrect.'),
+            'customer_wallet_disabled' => ApiErrorResponse::customerWalletDisabled($request),
             'otp_required' => ApiErrorResponse::validationFailed($request, $result['errors'] ?? ['otp_verification_token' => ['OTP verification is required.']]),
             'validation_failed' => ApiErrorResponse::validationFailed($request, $result['errors'] ?? ['payload' => ['The request payload is invalid.']]),
             'provider_not_configured' => ApiErrorResponse::make($request, $result['status'] ?? 409, 'sms_otp_provider_not_configured', $result['message'] ?? 'SMS OTP provider is not configured.', $result['details'] ?? []),

@@ -2723,7 +2723,11 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
   CustomerTicket? _ticket;
   CustomerProfileSettings? _profile;
   RewardClaimSubmission? _submittedClaim;
-  String _payoutMethod = 'wallet_credit';
+  String _selectedPayoutMethod = 'wallet_credit';
+  String get _payoutMethod => ref.read(customerWalletEnabledProvider)
+      ? _selectedPayoutMethod
+      : 'bank_transfer';
+  String? _submittedPayoutMethod;
   String _pin = '';
   String _error = '';
   String _pinError = '';
@@ -2831,6 +2835,7 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
+    final walletEnabled = ref.watch(customerWalletEnabledProvider);
     if (_loading) {
       return const _TicketPageList(children: [_TicketClaimLoadingState()]);
     }
@@ -2863,10 +2868,11 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
       _ClaimStep.select => _ClaimSelectStep(
         ticket: ticket,
         profile: _profile,
+        walletEnabled: walletEnabled,
         payoutMethod: _payoutMethod,
         noticeMessage: _claimNoticeMessage,
         onMethodChanged: (value) => setState(() {
-          _payoutMethod = value;
+          _selectedPayoutMethod = value;
           _claimNoticeMessage = '';
         }),
         onNext: _canContinue
@@ -2894,7 +2900,7 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
       _ClaimStep.processing => _ClaimProcessingStep(
         ticket: ticket,
         profile: _profile,
-        payoutMethod: _payoutMethod,
+        payoutMethod: _submittedPayoutMethod ?? _payoutMethod,
         submittedClaim: _submittedClaim,
       ),
     };
@@ -2985,7 +2991,7 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
               });
         _profile = profile;
         if (profile?.bankAccount.isComplete ?? false) {
-          _payoutMethod = 'bank_transfer';
+          _selectedPayoutMethod = 'bank_transfer';
         }
       });
     } catch (error) {
@@ -3031,6 +3037,7 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
   Future<void> _submitClaim({String pinAssertionToken = ''}) async {
     final ticket = _ticket;
     if (ticket == null || !_canContinue || _submitting) return;
+    final payoutMethod = _payoutMethod;
     setState(() {
       _submitting = true;
       _claimNoticeMessage = '';
@@ -3040,16 +3047,17 @@ class _TicketClaimScreenState extends ConsumerState<TicketClaimScreen> {
           .read(ticketRepositoryProvider)
           .createRewardClaim(
             ticketId: ticket.id,
-            payoutMethod: _payoutMethod,
+            payoutMethod: payoutMethod,
             pin: pinAssertionToken.isEmpty ? _pin : '',
             pinAssertionToken: pinAssertionToken,
-            bankAccount: _payoutMethod == 'bank_transfer'
+            bankAccount: payoutMethod == 'bank_transfer'
                 ? _profile?.bankAccount.toJson()
                 : null,
           );
       if (!mounted) return;
       setState(() {
         _submittedClaim = claim;
+        _submittedPayoutMethod = payoutMethod;
         _step = _ClaimStep.processing;
         _claimNoticeMessage = '';
       });
@@ -3492,6 +3500,7 @@ class _ClaimSelectStep extends StatelessWidget {
   const _ClaimSelectStep({
     required this.ticket,
     required this.profile,
+    required this.walletEnabled,
     required this.payoutMethod,
     required this.noticeMessage,
     required this.onMethodChanged,
@@ -3500,6 +3509,7 @@ class _ClaimSelectStep extends StatelessWidget {
 
   final CustomerTicket ticket;
   final CustomerProfileSettings? profile;
+  final bool walletEnabled;
   final String payoutMethod;
   final String noticeMessage;
   final ValueChanged<String> onMethodChanged;
@@ -3529,6 +3539,7 @@ class _ClaimSelectStep extends StatelessWidget {
             ticket: ticket,
             profile: profile,
             bank: bank,
+            walletEnabled: walletEnabled,
             payoutMethod: payoutMethod,
             onMethodChanged: onMethodChanged,
           ),
@@ -3543,6 +3554,7 @@ class _ClaimPayoutCard extends StatelessWidget {
     required this.ticket,
     required this.profile,
     required this.bank,
+    required this.walletEnabled,
     required this.payoutMethod,
     required this.onMethodChanged,
   });
@@ -3550,6 +3562,7 @@ class _ClaimPayoutCard extends StatelessWidget {
   final CustomerTicket ticket;
   final CustomerProfileSettings? profile;
   final RewardBankAccount? bank;
+  final bool walletEnabled;
   final String payoutMethod;
   final ValueChanged<String> onMethodChanged;
 
@@ -3592,17 +3605,19 @@ class _ClaimPayoutCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                 ],
-                _PayoutOption(
-                  selected: payoutMethod == 'wallet_credit',
-                  enabled: ticket.canCreateClaim,
-                  icon: Icons.account_balance_wallet_outlined,
-                  title: _ticketClaimWalletOptionTitle(l10n, profile),
-                  subtitle: l10n.ticketClaimWalletSubtitleFor(
-                    profile?.walletName ?? '',
+                if (walletEnabled) ...[
+                  _PayoutOption(
+                    selected: payoutMethod == 'wallet_credit',
+                    enabled: ticket.canCreateClaim,
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: _ticketClaimWalletOptionTitle(l10n, profile),
+                    subtitle: l10n.ticketClaimWalletSubtitleFor(
+                      profile?.walletName ?? '',
+                    ),
+                    onTap: () => onMethodChanged('wallet_credit'),
                   ),
-                  onTap: () => onMethodChanged('wallet_credit'),
-                ),
-                const SizedBox(height: 10),
+                  const SizedBox(height: 10),
+                ],
                 _PayoutOption(
                   selected: payoutMethod == 'bank_transfer',
                   enabled: ticket.canCreateClaim && (bank?.isComplete ?? false),

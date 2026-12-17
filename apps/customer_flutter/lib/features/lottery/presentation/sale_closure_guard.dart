@@ -56,10 +56,12 @@ class SaleClosureGuard extends ConsumerStatefulWidget {
   const SaleClosureGuard({
     required this.router,
     required this.child,
+    this.salesEnabled = true,
     super.key,
   });
 
   final GoRouter router;
+  final bool salesEnabled;
   final Widget child;
 
   @override
@@ -89,7 +91,10 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
   @override
   void didUpdateWidget(covariant SaleClosureGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.router == widget.router) return;
+    if (oldWidget.router == widget.router &&
+        oldWidget.salesEnabled == widget.salesEnabled) {
+      return;
+    }
     oldWidget.router.routeInformationProvider.removeListener(
       _handleRouteChanged,
     );
@@ -113,10 +118,11 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
   Widget build(BuildContext context) => widget.child;
 
   void _handleRouteChanged() {
-    final location =
-        widget.router.routeInformationProvider.value.uri.toString();
+    if (!mounted) return;
+    final location = widget.router.routeInformationProvider.value.uri
+        .toString();
     final path = Uri.tryParse(location)?.path ?? location;
-    if (!saleClosureShouldWatchPath(path)) {
+    if (!widget.salesEnabled || !saleClosureShouldWatchPath(path)) {
       _timer?.cancel();
       _timer = null;
       _lastWatchedLocation = null;
@@ -136,16 +142,18 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
   }
 
   Future<void> _checkSaleClosure() async {
-    if (!mounted || _loading) return;
-    final location =
-        widget.router.routeInformationProvider.value.uri.toString();
+    if (!mounted || !widget.salesEnabled || _loading) return;
+    final location = widget.router.routeInformationProvider.value.uri
+        .toString();
     final path = Uri.tryParse(location)?.path ?? location;
     if (!saleClosureShouldWatchPath(path)) return;
 
     if (_currentGame == null) {
       _loading = true;
       try {
-        _currentGame = await ref.read(resultRepositoryProvider).currentGame();
+        final game = await ref.read(resultRepositoryProvider).currentGame();
+        if (!mounted || !widget.salesEnabled) return;
+        _currentGame = game;
         _currentGameFetchedAt = DateTime.now();
       } catch (error) {
         if (mounted) {
@@ -175,7 +183,7 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
     );
     if (saleClosed && _hasActiveCart == null) {
       final hasActiveCart = await _loadHasActiveCart();
-      if (!mounted || hasActiveCart == null) return;
+      if (!mounted || !widget.salesEnabled || hasActiveCart == null) return;
       _hasActiveCart = hasActiveCart;
     }
 
@@ -190,6 +198,11 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
       }
     }
 
+    if (!widget.salesEnabled ||
+        widget.router.routeInformationProvider.value.uri.toString() !=
+            location) {
+      return;
+    }
     final redirect = saleClosureRedirectPath(
       path: path,
       gameStatus: _currentGame?.status ?? '',
@@ -208,7 +221,9 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
         path == '/' && shouldShowNotice && !homeRedirectConsumed;
     if (shouldShowNotice && !_saleClosedAlertShown) {
       _saleClosedAlertShown = true;
-      ref.read(appAlertControllerProvider.notifier).show(
+      ref
+          .read(appAlertControllerProvider.notifier)
+          .show(
             title: context.l10n.waitingResultSaleClosed,
             message: context.l10n.saleClosureAlertMessage,
             variant: AppAlertVariant.warning,
@@ -290,9 +305,9 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
 
     try {
       for (final reservationId in reservationIds) {
-        await ref.read(lotteryRepositoryProvider).releaseReservation(
-              reservationId,
-            );
+        await ref
+            .read(lotteryRepositoryProvider)
+            .releaseReservation(reservationId);
       }
     } catch (error) {
       if (mounted) {
@@ -309,7 +324,9 @@ class _SaleClosureGuardState extends ConsumerState<SaleClosureGuard> {
     }
 
     if (!mounted || operationalHandled) return operationalHandled;
-    ref.read(appAlertControllerProvider.notifier).show(
+    ref
+        .read(appAlertControllerProvider.notifier)
+        .show(
           title: context.l10n.cartExpired,
           message: context.l10n.cartExpiredReleaseMessage,
           variant: AppAlertVariant.warning,
@@ -505,13 +522,7 @@ bool _saleClosureReservationHasDeadline(LotteryReservation reservation) {
       reservation.expiresInSeconds > 0;
 }
 
-const _openSaleStatuses = {
-  'open',
-  'active',
-  'selling',
-  'sale',
-  '1',
-};
+const _openSaleStatuses = {'open', 'active', 'selling', 'sale', '1'};
 
 const _waitingResultStatuses = {
   'closed',

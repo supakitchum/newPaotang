@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
+import '../../../core/tenant/mobile_runtime_policy.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/utils/customer_operational_error.dart';
 import '../../../shared/widgets/app_shell.dart';
@@ -52,7 +53,10 @@ class _AffiliateScreenState extends ConsumerState<AffiliateScreen> {
 
   final _storeNameController = TextEditingController();
   final _payoutAmountController = TextEditingController();
-  String _payoutMethod = 'bank_transfer';
+  String _selectedPayoutMethod = 'bank_transfer';
+  String get _payoutMethod => ref.read(customerWalletEnabledProvider)
+      ? _selectedPayoutMethod
+      : 'bank_transfer';
 
   @override
   void initState() {
@@ -84,6 +88,7 @@ class _AffiliateScreenState extends ConsumerState<AffiliateScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final walletEnabled = ref.watch(customerWalletEnabledProvider);
     final activeTab = _overview.isAffiliate
         ? widget.tab
         : AffiliateTab.overview;
@@ -172,7 +177,9 @@ class _AffiliateScreenState extends ConsumerState<AffiliateScreen> {
                 AffiliateTab.withdraw => _AffiliateWithdrawHistoryTab(
                   overview: _overview,
                   amountController: _payoutAmountController,
-                  payoutMethod: _payoutMethod,
+                  payoutMethod: walletEnabled
+                      ? _selectedPayoutMethod
+                      : 'bank_transfer',
                   submitting: _submitting,
                   canSubmit: _canRequestPayout,
                   payouts: _payouts,
@@ -181,7 +188,7 @@ class _AffiliateScreenState extends ConsumerState<AffiliateScreen> {
                   payoutsHasMore: _payoutsHasMore,
                   initialHistory: widget.showPayoutHistory,
                   onMethodChanged: (value) {
-                    setState(() => _payoutMethod = value);
+                    setState(() => _selectedPayoutMethod = value);
                   },
                   onSubmit: _createPayout,
                   onPayoutsRetry: () => _loadPayouts(reset: true),
@@ -531,7 +538,9 @@ class _AffiliateScreenState extends ConsumerState<AffiliateScreen> {
   }
 
   void _hydratePayoutDefaults(AffiliateOverview overview) {
-    if (overview.bankAccount.isComplete) _payoutMethod = 'bank_transfer';
+    if (overview.bankAccount.isComplete) {
+      _selectedPayoutMethod = 'bank_transfer';
+    }
   }
 
   void _applyOverview(AffiliateOverview overview) {
@@ -3029,7 +3038,7 @@ class _AffiliateWithdrawSegment extends StatelessWidget {
   }
 }
 
-class _AffiliateWithdrawTab extends StatelessWidget {
+class _AffiliateWithdrawTab extends ConsumerWidget {
   const _AffiliateWithdrawTab({
     super.key,
     required this.overview,
@@ -3050,8 +3059,9 @@ class _AffiliateWithdrawTab extends StatelessWidget {
   final VoidCallback onSubmit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final walletEnabled = ref.watch(customerWalletEnabledProvider);
     final bank = overview.bankAccount;
     return _AffiliateResponsiveStack(
       children: [
@@ -3109,6 +3119,7 @@ class _AffiliateWithdrawTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
+                  key: ValueKey(walletEnabled),
                   initialValue: payoutMethod,
                   isExpanded: true,
                   decoration: _affiliateInputDecoration(context, radius: 12),
@@ -3121,14 +3132,15 @@ class _AffiliateWithdrawTab extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    DropdownMenuItem(
-                      value: 'wallet_credit',
-                      child: Text(
-                        l10n.affiliateWithdrawWalletCredit,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    if (walletEnabled)
+                      DropdownMenuItem(
+                        value: 'wallet_credit',
+                        child: Text(
+                          l10n.affiliateWithdrawWalletCredit,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
                   ],
                   onChanged: (value) {
                     if (value != null) onMethodChanged(value);

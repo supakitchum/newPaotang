@@ -4,6 +4,7 @@ namespace App\Modules\PartnerStore\Http\Controllers;
 
 use App\Shared\Auth\ApiErrorResponse;
 use App\Modules\PartnerStore\Services\PartnerStoreService;
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -20,6 +21,10 @@ class PublicStockSearchController extends Controller
 
         if ($tenant instanceof JsonResponse) {
             return $tenant;
+        }
+
+        if (! CustomerCommerceAvailability::enabled($tenant['tenant_id'], CustomerCommerceAvailability::LOTTERY_SALES)) {
+            return ApiErrorResponse::lotterySalesDisabled($request);
         }
 
         $errors = $this->partnerStore->validateStockSearch($request->query());

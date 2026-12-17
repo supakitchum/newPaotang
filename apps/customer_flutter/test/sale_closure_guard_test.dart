@@ -55,31 +55,34 @@ void main() {
     );
   });
 
-  test('uses wrapped camelCase current game fields for sale-close redirects',
-      () {
-    final game = CurrentGame.fromJson({
-      'result': {
-        'game': {
-          'gameId': 'game_wrapped',
-          'gameName': 'งวด Wrapped',
-          'statusCode': 1,
-          'saleCloseAt':
-              now.subtract(const Duration(seconds: 1)).toIso8601String(),
-          'serverTime': now.toIso8601String(),
+  test(
+    'uses wrapped camelCase current game fields for sale-close redirects',
+    () {
+      final game = CurrentGame.fromJson({
+        'result': {
+          'game': {
+            'gameId': 'game_wrapped',
+            'gameName': 'งวด Wrapped',
+            'statusCode': 1,
+            'saleCloseAt': now
+                .subtract(const Duration(seconds: 1))
+                .toIso8601String(),
+            'serverTime': now.toIso8601String(),
+          },
         },
-      },
-    });
+      });
 
-    expect(
-      saleClosureRedirectPath(
-        path: '/checkout',
-        gameStatus: game.status,
-        saleCloseAt: game.saleCloseAt,
-        now: now,
-      ),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-  });
+      expect(
+        saleClosureRedirectPath(
+          path: '/checkout',
+          gameStatus: game.status,
+          saleCloseAt: game.saleCloseAt,
+          now: now,
+        ),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+    },
+  );
 
   test('redirects sale routes to countdown before sale start', () {
     for (final path in [
@@ -104,45 +107,48 @@ void main() {
   });
 
   test(
-      'redirects browsing routes to waiting result after sale close time without cart',
-      () {
-    expect(
-      saleClosureRedirectPath(
-        path: '/',
-        gameStatus: 'open',
-        saleCloseAt: now.subtract(const Duration(seconds: 1)).toIso8601String(),
-        now: now,
-      ),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-    expect(
-      saleClosureRedirectPath(
-        path: '/search',
-        gameStatus: 'open',
-        saleCloseAt: now.toIso8601String(),
-        now: now,
-      ),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-    expect(
-      saleClosureRedirectPath(
-        path: '/buy/more',
-        gameStatus: 'open',
-        saleCloseAt: now.toIso8601String(),
-        now: now,
-      ),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-    expect(
-      saleClosureRedirectPath(
-        path: '/stores/lotteries',
-        gameStatus: 'open',
-        saleCloseAt: now.toIso8601String(),
-        now: now,
-      ),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-  });
+    'redirects browsing routes to waiting result after sale close time without cart',
+    () {
+      expect(
+        saleClosureRedirectPath(
+          path: '/',
+          gameStatus: 'open',
+          saleCloseAt: now
+              .subtract(const Duration(seconds: 1))
+              .toIso8601String(),
+          now: now,
+        ),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+      expect(
+        saleClosureRedirectPath(
+          path: '/search',
+          gameStatus: 'open',
+          saleCloseAt: now.toIso8601String(),
+          now: now,
+        ),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+      expect(
+        saleClosureRedirectPath(
+          path: '/buy/more',
+          gameStatus: 'open',
+          saleCloseAt: now.toIso8601String(),
+          now: now,
+        ),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+      expect(
+        saleClosureRedirectPath(
+          path: '/stores/lotteries',
+          gameStatus: 'open',
+          saleCloseAt: now.toIso8601String(),
+          now: now,
+        ),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+    },
+  );
 
   test('redirects home to waiting result once per closed sale', () {
     expect(
@@ -177,28 +183,29 @@ void main() {
   });
 
   test(
-      'redirects browsing routes to cart after sale close time when cart has items',
-      () {
-    for (final path in [
-      '/',
-      '/search',
-      '/buy/search',
-      '/stores',
-      '/stores/lotteries',
-    ]) {
-      expect(
-        saleClosureRedirectPath(
-          path: path,
-          gameStatus: 'open',
-          saleCloseAt: now.toIso8601String(),
-          now: now,
-          hasActiveCart: true,
-        ),
-        '/cart',
-        reason: path,
-      );
-    }
-  });
+    'redirects browsing routes to cart after sale close time when cart has items',
+    () {
+      for (final path in [
+        '/',
+        '/search',
+        '/buy/search',
+        '/stores',
+        '/stores/lotteries',
+      ]) {
+        expect(
+          saleClosureRedirectPath(
+            path: path,
+            gameStatus: 'open',
+            saleCloseAt: now.toIso8601String(),
+            now: now,
+            hasActiveCart: true,
+          ),
+          '/cart',
+          reason: path,
+        );
+      }
+    },
+  );
 
   test('treats cart as active only while reservations have time left', () {
     final activeCart = _cart(
@@ -264,22 +271,24 @@ void main() {
     );
   });
 
-  test('keeps cart and checkout available after sale close when cart has items',
-      () {
-    for (final path in ['/cart', '/checkout']) {
-      expect(
-        saleClosureRedirectPath(
-          path: path,
-          gameStatus: 'closed',
-          saleCloseAt: null,
-          now: now,
-          hasActiveCart: true,
-        ),
-        isNull,
-        reason: path,
-      );
-    }
-  });
+  test(
+    'keeps cart and checkout available after sale close when cart has items',
+    () {
+      for (final path in ['/cart', '/checkout']) {
+        expect(
+          saleClosureRedirectPath(
+            path: path,
+            gameStatus: 'closed',
+            saleCloseAt: null,
+            now: now,
+            hasActiveCart: true,
+          ),
+          isNull,
+          reason: path,
+        );
+      }
+    },
+  );
 
   test('redirects cart and checkout after sale close when cart is empty', () {
     for (final path in ['/cart', '/checkout']) {
@@ -401,9 +410,8 @@ void main() {
         ),
         GoRoute(
           path: waitingResultPath,
-          builder: (context, state) => const Scaffold(
-            body: Text('Waiting result route'),
-          ),
+          builder: (context, state) =>
+              const Scaffold(body: Text('Waiting result route')),
         ),
       ],
     );
@@ -458,77 +466,114 @@ void main() {
     expect(lottery.releasedReservationIds, ['res_1']);
   });
 
-  testWidgets('home remains available after its first waiting-result redirect', (
-    tester,
-  ) async {
-    final redirectStore = _MemorySaleClosureHomeRedirectStore();
-    final router = GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const Scaffold(body: Text('Home route')),
-        ),
-        GoRoute(
-          path: waitingResultPath,
-          builder: (context, state) => const Scaffold(
-            body: Text('Waiting result route'),
+  testWidgets(
+    'home remains available after its first waiting-result redirect',
+    (tester) async {
+      final redirectStore = _MemorySaleClosureHomeRedirectStore();
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) =>
+                const Scaffold(body: Text('Home route')),
           ),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          resultRepositoryProvider.overrideWithValue(
-            _ClosedSaleResultRepository(),
-          ),
-          lotteryRepositoryProvider.overrideWithValue(
-            _EmptySaleClosureLotteryRepository(),
-          ),
-          saleClosureHomeRedirectStoreProvider.overrideWithValue(
-            redirectStore,
+          GoRoute(
+            path: waitingResultPath,
+            builder: (context, state) =>
+                const Scaffold(body: Text('Waiting result route')),
           ),
         ],
-        child: MaterialApp.router(
-          locale: fallbackCustomerLocale,
-          supportedLocales: supportedCustomerLocales,
-          localizationsDelegates: const [
-            CustomerLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            resultRepositoryProvider.overrideWithValue(
+              _ClosedSaleResultRepository(),
+            ),
+            lotteryRepositoryProvider.overrideWithValue(
+              _EmptySaleClosureLotteryRepository(),
+            ),
+            saleClosureHomeRedirectStoreProvider.overrideWithValue(
+              redirectStore,
+            ),
           ],
-          routerConfig: router,
-          builder: (context, child) => SaleClosureGuard(
-            router: router,
-            child: child ?? const SizedBox.shrink(),
+          child: MaterialApp.router(
+            locale: fallbackCustomerLocale,
+            supportedLocales: supportedCustomerLocales,
+            localizationsDelegates: const [
+              CustomerLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            routerConfig: router,
+            builder: (context, child) => SaleClosureGuard(
+              router: router,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 10));
-    await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
 
-    expect(
-      router.routeInformationProvider.value.uri.toString(),
-      '$waitingResultPath?$saleClosedNoticeQuery=1',
-    );
-    expect(redirectStore.markedSaleKey, isNotEmpty);
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        '$waitingResultPath?$saleClosedNoticeQuery=1',
+      );
+      expect(redirectStore.markedSaleKey, isNotEmpty);
 
-    router.go('/');
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 10));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      router.go('/');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(router.routeInformationProvider.value.uri.toString(), '/');
-    expect(find.text('Home route'), findsOneWidget);
-  });
+      expect(router.routeInformationProvider.value.uri.toString(), '/');
+      expect(find.text('Home route'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'disabled sales skip the draw timer even on direct search links',
+    (tester) async {
+      final router = GoRouter(
+        initialLocation: '/buy/search',
+        routes: [
+          GoRoute(
+            path: '/buy/search',
+            builder: (_, _) => const SizedBox.shrink(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            resultRepositoryProvider.overrideWithValue(
+              _FailingSaleResultRepository(),
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: (_, child) => SaleClosureGuard(
+              router: router,
+              salesEnabled: false,
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(router.routeInformationProvider.value.uri.path, '/buy/search');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('sale closure guard follows backend maintenance redirect', (
     tester,

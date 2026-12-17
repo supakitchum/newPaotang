@@ -20,6 +20,59 @@ class CustomerCheckoutTest extends TestCase
     use M5CommerceFixtures;
     use RefreshDatabase;
 
+    public function test_store_switches_block_new_wallet_payments_and_sales_independently(): void
+    {
+        $world = $this->prepareReservedCart('par_switches', 'ten_switches', 'switches.m5.test', 'gam_switches', '0802003098', 719801);
+        $api = 'http://'.$world['host'].'/api/v1';
+        $payload = [
+            'reservation_id' => $world['reservation']['id'],
+            'payment_method' => 'wallet',
+            'pin' => '246810',
+        ];
+        DB::table('partner_tenant_feature_flags')->insert([
+            'id' => 'pff_switch_wallet',
+            'tenant_id' => $world['tenant_id'],
+            'feature_key' => 'customer_wallet',
+            'enabled' => false,
+        ]);
+
+        $this->withToken($world['auth']['token'])
+            ->getJson($api.'/customer/wallet')
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'customer_wallet_disabled');
+        $this->getJson($api.'/customer/auth/me')
+            ->assertOk()
+            ->assertJsonPath('primary_wallet', null);
+        $this->postJson($api.'/customer/topups')
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'customer_wallet_disabled');
+        $this->getJson($api.'/public/stock/search?game_id='.$world['game_id'])->assertOk();
+        $this->postJson($api.'/customer/checkout', $payload, ['Idempotency-Key' => 'checkout-wallet-off'])
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'customer_wallet_disabled');
+
+        DB::table('partner_tenant_feature_flags')->insert([
+            'id' => 'pff_switch_sales',
+            'tenant_id' => $world['tenant_id'],
+            'feature_key' => 'lottery_sales',
+            'enabled' => false,
+        ]);
+        $this->getJson($api.'/public/stock/search')
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'lottery_sales_disabled');
+        $this->postJson($api.'/customer/reservations', [
+            'game_id' => $world['game_id'],
+            'local_stock_item_ids' => ['vstock:'.$world['tenant_id'].':'.$world['game_id'].':719801:1'],
+        ], ['Idempotency-Key' => 'reservation-sales-off'])
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'lottery_sales_disabled');
+        $this->postJson($api.'/customer/checkout', $payload, ['Idempotency-Key' => 'checkout-sales-off'])
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'lottery_sales_disabled');
+        $this->getJson($api.'/customer/tickets')->assertOk();
+        $this->assertDatabaseHas('stock_reservations', ['id' => $world['reservation']['id'], 'status' => 'active']);
+    }
+
     public function test_CustomerCheckout_requires_a_fresh_valid_pin_before_payment(): void
     {
         $world = $this->prepareReservedCart('par_checkout_pin', 'ten_checkout_pin', 'checkout-pin.m5.test', 'gam_checkout_pin', '0802003099', 719901);

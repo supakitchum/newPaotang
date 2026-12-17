@@ -25,6 +25,16 @@ class PaymentWebhookTest extends TestCase
         $world = $this->prepareReservedCart('par_payment_webhook', 'ten_payment_webhook', 'payment-webhook.m5.test', 'gam_payment_webhook', '0808009000', 770001);
         $expectedReservationAmount = 8000;
         $this->configureExternalCheckout('ten_payment_webhook');
+        DB::table('partner_tenant_feature_flags')->insert([
+            'id' => 'pff_webhook_wallet',
+            'tenant_id' => $world['tenant_id'],
+            'feature_key' => 'customer_wallet',
+            'enabled' => false,
+        ]);
+        $this->getJson('http://'.$world['host'].'/api/v1/public/mobile/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('data.payment.checkout_payment_methods', ['external_payment'])
+            ->assertJsonPath('data.payment.checkout_payment_method', 'external_payment');
         Event::fake([
             CustomerOrderUpdated::class,
             CustomerTicketsUpdated::class,

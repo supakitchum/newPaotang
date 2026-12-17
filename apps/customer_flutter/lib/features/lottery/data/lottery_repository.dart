@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_controller.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/realtime/customer_revenue_refresh_ticks.dart';
 import '../../../core/payment/checkout_payment_config.dart';
 import '../../../core/utils/api_payload.dart';
 import '../../../core/utils/idempotency_key.dart';
@@ -10,6 +12,18 @@ import 'lottery_models.dart';
 
 final lotteryRepositoryProvider = Provider<LotteryRepository>((ref) {
   return LotteryRepository(ref.watch(apiClientProvider));
+});
+
+final customerCartProvider = FutureProvider.autoDispose<LotteryCart>((
+  ref,
+) async {
+  ref.keepForCustomerSession();
+  ref.watch(cartRealtimeTickProvider);
+  final auth = ref.watch(authControllerProvider);
+  if (!auth.isAuthenticated || auth.pinRequired) {
+    return LotteryCart.empty();
+  }
+  return ref.watch(lotteryRepositoryProvider).cart();
 });
 
 final currentGameIdProvider = FutureProvider.autoDispose<String>((ref) async {

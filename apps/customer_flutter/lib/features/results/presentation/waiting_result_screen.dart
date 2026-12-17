@@ -4,34 +4,41 @@ import 'package:go_router/go_router.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../../core/i18n/customer_localizations.dart';
-import '../../../core/tenant/mobile_bootstrap_controller.dart';
+import '../../../core/i18n/app_locale.dart';
+import '../../../core/navigation/customer_link_launcher.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../shared/utils/customer_operational_error.dart';
 import '../../../shared/widgets/app_alert.dart';
 import '../../../shared/widgets/app_shell.dart';
 import '../../../shared/widgets/customer_gradient_button.dart';
 import '../../../shared/widgets/customer_loading_indicator.dart';
-import '../../../shared/widgets/tenant_brand_header.dart';
+import '../../../shared/widgets/siamblend_receipt_logo.dart';
+import '../data/draw_broadcast_repository.dart';
 import '../data/result_models.dart';
 import '../data/result_repository.dart';
+import 'draw_live_badge.dart';
 import 'result_widgets.dart';
 
 typedef WaitingResultPlayerBuilder = Widget Function(String videoId);
 
-final waitingResultPlayerBuilderProvider =
-    Provider<WaitingResultPlayerBuilder>((ref) {
-  return (videoId) => WaitingResultYoutubePlayer(videoId: videoId);
-});
+final waitingResultPlayerBuilderProvider = Provider<WaitingResultPlayerBuilder>(
+  (ref) {
+    return (videoId) => WaitingResultYoutubePlayer(videoId: videoId);
+  },
+);
 
 class WaitingResultScreen extends ConsumerStatefulWidget {
   const WaitingResultScreen({
     super.key,
     this.showSaleClosedNotice = false,
     this.routePath = '/waiting-result',
+    this.broadcastOnly = false,
   });
 
   final bool showSaleClosedNotice;
   final String routePath;
+  final bool broadcastOnly;
 
   @override
   ConsumerState<WaitingResultScreen> createState() =>
@@ -58,27 +65,26 @@ class _WaitingResultScreenState extends ConsumerState<WaitingResultScreen> {
 
   @override
   Widget build(BuildContext context) {
-    listenForCustomerOperationalError<RewardResultBundle>(
-      ref: ref,
-      context: context,
-      provider: currentResultProvider,
-    );
-    final result = ref.watch(currentResultProvider);
-    final bootstrap = ref.watch(mobileBootstrapProvider).valueOrNull;
-    final configuredProduct = bootstrap?.lotteryProductLabel.trim() ?? '';
-    final productLabel = configuredProduct.isEmpty
-        ? context.l10n.ticketStubSeriesLabel
-        : configuredProduct;
+    if (!widget.broadcastOnly) {
+      listenForCustomerOperationalError<RewardResultBundle>(
+        ref: ref,
+        context: context,
+        provider: currentResultProvider,
+      );
+    }
+    final result = widget.broadcastOnly
+        ? null
+        : ref.watch(currentResultProvider);
 
     return AppShell(
-      title: context.l10n.waitingResultTitle,
-      currentPath: '/tickets',
+      title: widget.broadcastOnly
+          ? context.l10n.waitingResultLiveTitle
+          : context.l10n.waitingResultTitle,
+      currentPath: widget.broadcastOnly ? widget.routePath : '/tickets',
       showBottomNavigation: true,
       fullScreen: true,
       child: _WaitingResultPage(
         result: result,
-        productLabel: productLabel,
-        live: bootstrap?.live,
         onRetryResult: () => ref.invalidate(currentResultProvider),
         onTickets: () => context.go('/tickets'),
         onResult: () => context.go('/result'),
@@ -91,7 +97,9 @@ class _WaitingResultScreenState extends ConsumerState<WaitingResultScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _saleClosedNoticeConsumed) return;
       _saleClosedNoticeConsumed = true;
-      ref.read(appAlertControllerProvider.notifier).show(
+      ref
+          .read(appAlertControllerProvider.notifier)
+          .show(
             title: context.l10n.waitingResultSaleClosed,
             message: context.l10n.saleClosureAlertMessage,
             variant: AppAlertVariant.warning,
@@ -104,22 +112,19 @@ class _WaitingResultScreenState extends ConsumerState<WaitingResultScreen> {
 class _WaitingResultPage extends StatelessWidget {
   const _WaitingResultPage({
     required this.result,
-    required this.productLabel,
-    required this.live,
     required this.onRetryResult,
     required this.onTickets,
     required this.onResult,
   });
 
-  final AsyncValue<RewardResultBundle> result;
-  final String productLabel;
-  final MobileLiveConfig? live;
+  final AsyncValue<RewardResultBundle>? result;
   final VoidCallback onRetryResult;
   final VoidCallback onTickets;
   final VoidCallback onResult;
 
   @override
   Widget build(BuildContext context) {
+    final result = this.result;
     return _WaitingResultBackground(
       child: SafeArea(
         bottom: false,
@@ -129,22 +134,29 @@ class _WaitingResultPage extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: constraints.maxHeight),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 76, 20, 120),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    result == null ? 24 : 76,
+                    20,
+                    120,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
                       child: Column(
                         children: [
-                          _WaitingResultBrand(productLabel: productLabel),
+                          const SiamblendReceiptLogo(),
                           const SizedBox(height: 28),
-                          _WaitingResultCopy(result: result),
-                          const SizedBox(height: 28),
-                          _WaitingResultReward(
-                            result: result,
-                            onRetry: onRetryResult,
-                          ),
-                          const SizedBox(height: 28),
-                          _WaitingResultLiveCard(live: live),
+                          if (result != null) ...[
+                            _WaitingResultCopy(result: result),
+                            const SizedBox(height: 28),
+                            _WaitingResultReward(
+                              result: result,
+                              onRetry: onRetryResult,
+                            ),
+                            const SizedBox(height: 28),
+                          ],
+                          const _WaitingResultBroadcasts(),
                           const SizedBox(height: 28),
                           _WaitingResultActions(
                             onTickets: onTickets,
@@ -177,11 +189,7 @@ class _WaitingResultBackground extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           stops: [0, 0.42, 1],
-          colors: [
-            Color(0xFFE8F3FF),
-            Color(0xFFF7FBFF),
-            Color(0xFFFFF7DD),
-          ],
+          colors: [Color(0xFFE8F3FF), Color(0xFFF7FBFF), Color(0xFFFFF7DD)],
         ),
       ),
       child: DecoratedBox(
@@ -198,60 +206,6 @@ class _WaitingResultBackground extends StatelessWidget {
   }
 }
 
-class _WaitingResultBrand extends StatelessWidget {
-  const _WaitingResultBrand({required this.productLabel});
-
-  final String productLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const TenantBrandLogo(),
-        const SizedBox(width: 14),
-        _WaitingResultProductMark(label: productLabel),
-      ],
-    );
-  }
-}
-
-class _WaitingResultProductMark extends StatelessWidget {
-  const _WaitingResultProductMark({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppTheme.primaryLink(colorScheme.primary),
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                height: 1,
-                letterSpacing: 0,
-              ),
-        ),
-        Transform.translate(
-          offset: const Offset(-5, 2),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colorScheme.tertiary,
-              shape: BoxShape.circle,
-            ),
-            child: const SizedBox.square(dimension: 8),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _WaitingResultCopy extends StatelessWidget {
   const _WaitingResultCopy({required this.result});
 
@@ -264,9 +218,10 @@ class _WaitingResultCopy extends StatelessWidget {
     final titleSize = viewportWidth >= 768
         ? 58.0
         : viewportWidth >= 600
-            ? 48.0
-            : 34.0;
-    final resolved = result.valueOrNull != null &&
+        ? 48.0
+        : 34.0;
+    final resolved =
+        result.valueOrNull != null &&
         waitingResultHasCurrentReward(result.valueOrNull!);
 
     return Column(
@@ -275,11 +230,11 @@ class _WaitingResultCopy extends StatelessWidget {
           context.l10n.waitingResultSaleClosed,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: const Color(0xFF4B6689),
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                height: 1.3,
-              ),
+            color: const Color(0xFF4B6689),
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          ),
         ),
         const SizedBox(height: 10),
         Text(
@@ -288,11 +243,11 @@ class _WaitingResultCopy extends StatelessWidget {
               : context.l10n.waitingResultPending,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                color: AppTheme.primaryOutlineBorder(primary),
-                fontSize: titleSize,
-                fontWeight: FontWeight.w800,
-                height: 1.08,
-              ),
+            color: AppTheme.primaryOutlineBorder(primary),
+            fontSize: titleSize,
+            fontWeight: FontWeight.w800,
+            height: 1.08,
+          ),
         ),
       ],
     );
@@ -378,25 +333,17 @@ class _WaitingResultResultState extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (loading)
-            CustomerLoadingMark(
-              width: 34,
-              height: 22,
-              semanticLabel: message,
-            )
+            CustomerLoadingMark(width: 34, height: 22, semanticLabel: message)
           else
-            const Icon(
-              Icons.error_outline,
-              color: Color(0xFFDC3545),
-              size: 30,
-            ),
+            const Icon(Icons.error_outline, color: Color(0xFFDC3545), size: 30),
           const SizedBox(height: 10),
           Text(
             message,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF20385F),
-                  fontWeight: FontWeight.w700,
-                ),
+              color: const Color(0xFF20385F),
+              fontWeight: FontWeight.w700,
+            ),
           ),
           if (onRetry != null) ...[
             const SizedBox(height: 14),
@@ -406,9 +353,7 @@ class _WaitingResultResultState extends StatelessWidget {
                 foregroundColor: AppTheme.primaryOutlineText(primary),
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                side: BorderSide(
-                  color: AppTheme.primaryOutlineBorder(primary),
-                ),
+                side: BorderSide(color: AppTheme.primaryOutlineBorder(primary)),
                 shape: const StadiumBorder(),
                 textStyle: const TextStyle(fontWeight: FontWeight.w600),
               ),
@@ -421,21 +366,144 @@ class _WaitingResultResultState extends StatelessWidget {
   }
 }
 
-class _WaitingResultLiveCard extends ConsumerWidget {
-  const _WaitingResultLiveCard({required this.live});
-
-  final MobileLiveConfig? live;
+class _WaitingResultBroadcasts extends ConsumerWidget {
+  const _WaitingResultBroadcasts();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final videoId = waitingResultYoutubeVideoId(live);
+    final broadcast = ref.watch(drawBroadcastProvider);
+    final feed = broadcast.valueOrNull;
+    final current = feed?.current;
+    final history = feed?.history ?? const <DrawBroadcast>[];
+    final l10n = context.l10n;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WaitingResultVideoSection(
+          icon: Icons.smart_display_outlined,
+          title: l10n.waitingResultLiveTitle,
+          live: current?.isLive == true && !broadcast.hasError,
+          child: switch (current) {
+            final DrawBroadcast draw => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _drawTitle(context, draw),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                if (!draw.isLive) ...[
+                  const SizedBox(height: 4),
+                  Text(l10n.waitingResultLiveScheduled),
+                ],
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: ColoredBox(
+                    color: const Color(0xFF10213B),
+                    child: ref.watch(waitingResultPlayerBuilderProvider)(
+                      draw.videoId,
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: Text(l10n.waitingResultLiveYoutube),
+                    onPressed: () => _openYoutube(context, ref, draw),
+                  ),
+                ),
+              ],
+            ),
+            _ when broadcast.isLoading => Center(
+              child: CustomerLoadingMark(semanticLabel: l10n.resultLoading),
+            ),
+            _ when broadcast.hasError => Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => ref.invalidate(drawBroadcastProvider),
+                child: Text(l10n.waitingResultLiveRetry),
+              ),
+            ),
+            _ => Text(l10n.waitingResultLiveEmpty),
+          },
+        ),
+        const SizedBox(height: 16),
+        if (feed != null)
+          _WaitingResultVideoSection(
+            icon: Icons.history_rounded,
+            title: l10n.waitingResultLiveHistory,
+            child: history.isEmpty
+                ? Text(l10n.waitingResultLiveHistoryEmpty)
+                : Column(
+                    children: [
+                      for (var index = 0; index < history.length; index++) ...[
+                        if (index != 0) const Divider(height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.play_circle_fill_rounded,
+                            color: Color(0xFFB91422),
+                          ),
+                          title: Text(_drawTitle(context, history[index])),
+                          subtitle: Text(l10n.waitingResultLiveYoutube),
+                          trailing: const Icon(Icons.open_in_new, size: 16),
+                          onTap: () =>
+                              _openYoutube(context, ref, history[index]),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+      ],
+    );
+  }
+
+  String _drawTitle(BuildContext context, DrawBroadcast draw) {
+    if (draw.gameName.trim().isNotEmpty) return draw.gameName;
+    return formatBangkokLocalizedShortDate(
+      draw.drawAt,
+      localeTag(context.l10n.locale),
+    );
+  }
+
+  Future<void> _openYoutube(
+    BuildContext context,
+    WidgetRef ref,
+    DrawBroadcast draw,
+  ) async {
+    final opened = await ref
+        .read(customerLinkLauncherProvider)
+        .openExternal(draw.youtubeUri);
+    if (opened || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.waitingResultLiveOpenFailed)),
+    );
+  }
+}
+
+class _WaitingResultVideoSection extends StatelessWidget {
+  const _WaitingResultVideoSection({
+    required this.icon,
+    required this.title,
+    required this.child,
+    this.live = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget child;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border.all(color: const Color(0x1F087FF0)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         boxShadow: const [
           BoxShadow(
             color: Color(0x14213755),
@@ -444,97 +512,35 @@ class _WaitingResultLiveCard extends ConsumerWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.smart_display,
-                color: Color(0xFFE62117),
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  context.l10n.waitingResultLiveTitle,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: const Color(0xFF20385F),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (videoId != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: ColoredBox(
-                color: const Color(0xFF10213B),
-                child: ref.watch(waitingResultPlayerBuilderProvider)(videoId),
-              ),
-            )
-          else
-            Container(
-              constraints: const BoxConstraints(minHeight: 124),
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5F9FF),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                context.l10n.waitingResultLiveEmpty,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF4B6689),
-                      fontWeight: FontWeight.w700,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: const Color(0xFFB91422), size: 24),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: const Color(0xFF20385F),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
                     ),
-              ),
+                  ),
+                ),
+                if (live) const DrawLiveBadge(),
+              ],
             ),
-        ],
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
       ),
     );
   }
-}
-
-String? waitingResultYoutubeVideoId(MobileLiveConfig? live) {
-  if (live == null) return null;
-  for (final raw in [
-    live.waitingResultYoutubeEmbedUrl,
-    live.waitingResultYoutubeUrl,
-  ]) {
-    final value = raw.trim();
-    if (value.isEmpty) continue;
-    if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(value)) return value;
-    final uri = Uri.tryParse(value);
-    if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
-      continue;
-    }
-    final host = uri.host.toLowerCase();
-    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    String candidate = '';
-    if (_isYoutubeHost(host, 'youtu.be')) {
-      candidate = segments.isEmpty ? '' : segments.first;
-    } else if (_isYoutubeHost(host, 'youtube.com') ||
-        _isYoutubeHost(host, 'youtube-nocookie.com')) {
-      final route = segments.isEmpty ? '' : segments.first.toLowerCase();
-      if (route == 'watch') {
-        candidate = uri.queryParameters['v'] ?? '';
-      } else if ({'embed', 'live', 'shorts', 'v'}.contains(route) &&
-          segments.length > 1) {
-        candidate = segments[1];
-      }
-    }
-    if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(candidate)) return candidate;
-  }
-  return null;
-}
-
-bool _isYoutubeHost(String host, String domain) {
-  return host == domain || host.endsWith('.$domain');
 }
 
 class WaitingResultYoutubePlayer extends StatefulWidget {
@@ -589,10 +595,7 @@ class _WaitingResultYoutubePlayerState
 
   @override
   Widget build(BuildContext context) {
-    return YoutubePlayer(
-      controller: _controller,
-      aspectRatio: 16 / 9,
-    );
+    return YoutubePlayer(controller: _controller, aspectRatio: 16 / 9);
   }
 }
 
@@ -636,9 +639,7 @@ class _WaitingResultActions extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: AppTheme.primaryOutlineText(primary),
               minimumSize: const Size.fromHeight(50),
-              side: BorderSide(
-                color: AppTheme.primaryOutlineBorder(primary),
-              ),
+              side: BorderSide(color: AppTheme.primaryOutlineBorder(primary)),
               shape: const StadiumBorder(),
               textStyle: const TextStyle(
                 fontSize: 16,

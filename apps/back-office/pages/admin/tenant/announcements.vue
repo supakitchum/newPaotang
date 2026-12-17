@@ -161,6 +161,28 @@
                 <textarea v-model="form.body_i18n[contentLocale]" class="form-control" rows="6" :class="invalidClass('body')" :placeholder="phrase('Full detail shown on the customer news page.')" />
                 <div class="invalid-feedback">{{ fieldError('body') }}</div>
               </div>
+              <div class="col-12 col-md-6">
+                <label for="announcement-number-source" class="form-label">{{ phrase('Popular numbers source') }}</label>
+                <select id="announcement-number-source" v-model="form.number_source" class="form-select" :class="invalidClass('metadata.number_mentions.source')">
+                  <option value="">{{ phrase('Hide from popular numbers') }}</option>
+                  <option value="creator">{{ phrase('From a creator') }}</option>
+                  <option value="news">{{ phrase('From the news') }}</option>
+                </select>
+                <div class="invalid-feedback">{{ fieldError('metadata.number_mentions.source') }}</div>
+              </div>
+              <template v-if="form.number_source">
+                <div class="col-12 col-md-6">
+                  <label for="announcement-number-source-name" class="form-label">{{ phrase('Source name') }}</label>
+                  <input id="announcement-number-source-name" v-model="form.number_source_name" maxlength="120" class="form-control" :class="invalidClass('metadata.number_mentions.source_name')">
+                  <div class="invalid-feedback">{{ fieldError('metadata.number_mentions.source_name') }}</div>
+                </div>
+                <div class="col-12">
+                  <label for="announcement-mentioned-numbers" class="form-label">{{ phrase('Mentioned numbers') }}</label>
+                  <input id="announcement-mentioned-numbers" v-model="form.mentioned_numbers" class="form-control" :class="{ 'is-invalid': mentionedNumbersError }" placeholder="07, 48, 064">
+                  <div v-if="mentionedNumbersError" class="invalid-feedback">{{ mentionedNumbersError }}</div>
+                  <div class="form-text">{{ phrase('Up to six numbers of 2, 3 or 6 digits, separated by commas or spaces.') }}</div>
+                </div>
+              </template>
               <div class="col-12">
                 <label class="form-label">{{ phrase('Modal image') }}</label>
                 <input class="form-control" type="file" accept="image/*" :class="invalidClass('file')" @change="handleImageChange">
@@ -252,6 +274,8 @@ const contentLocale = ref<'th-TH' | 'en-US'>('th-TH')
 const sort = reactive({ key: 'created_at', direction: 'desc' as 'asc' | 'desc' })
 const filters = reactive({ q: '', status: '' })
 const fieldErrors = ref<Record<string, string[]>>({})
+const mentionedNumbersError = computed(() => Object.entries(fieldErrors.value)
+  .find(([key]) => key === 'metadata.number_mentions.numbers' || key.startsWith('metadata.number_mentions.numbers.'))?.[1]?.[0] || '')
 const selectedImage = ref<File | null>(null)
 const previewUrl = ref('')
 const imageError = ref('')
@@ -290,6 +314,10 @@ function defaultForm() {
     display_start_at: '',
     display_end_at: '',
     sort_order: 0,
+    metadata: null,
+    number_source: '',
+    number_source_name: '',
+    mentioned_numbers: '',
     image_full_url: '',
     image_thumb_url: '',
   }
@@ -363,6 +391,11 @@ const selectAnnouncement = (row: Announcement) => {
     body_i18n: localizedFrom(row.body_i18n, row.body),
     display_start_at: toDateTimeLocal(row.display_start_at),
     display_end_at: toDateTimeLocal(row.display_end_at),
+    number_source: row.metadata?.number_mentions?.source || '',
+    number_source_name: row.metadata?.number_mentions?.source_name || '',
+    mentioned_numbers: Array.isArray(row.metadata?.number_mentions?.numbers)
+      ? row.metadata.number_mentions.numbers.join(', ')
+      : '',
   })
   fieldErrors.value = {}
 }
@@ -488,6 +521,19 @@ const buildPayload = () => ({
   display_start_at: toApiDateTime(form.display_start_at),
   display_end_at: toApiDateTime(form.display_end_at),
   sort_order: Number.isFinite(Number(form.sort_order)) ? Number(form.sort_order) : 0,
+  metadata: form.number_source || form.metadata?.number_mentions
+    ? {
+        number_mentions: form.number_source
+          ? {
+              source: form.number_source,
+              source_name: String(form.number_source_name || '').trim() || null,
+              numbers: [...new Set(String(form.mentioned_numbers || '')
+                .replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0e50))
+                .split(/[\s,]+/u).filter(Boolean))],
+            }
+          : null,
+      }
+    : undefined,
 })
 
 const handleImageChange = (event: Event) => {

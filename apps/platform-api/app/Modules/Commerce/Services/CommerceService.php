@@ -2,6 +2,7 @@
 
 namespace App\Modules\Commerce\Services;
 
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Jobs\GenerateSoldTicketImageJob;
 use App\Models\AffiliateAccount;
 use App\Models\AffiliatePayout;
@@ -241,15 +242,9 @@ class CommerceService
             'reservation_ids' => $reservationIds,
             'payment_method' => (string) $payload['payment_method'],
         ];
-        $externalPayment = $normalized['payment_method'] === 'external_payment'
-            ? $this->externalCheckoutPaymentConfiguration((string) $tenant['tenant_id'])
-            : null;
-        if ($normalized['payment_method'] === 'external_payment' && $externalPayment === null) {
-            return ['error' => 'payment_provider_not_configured', 'field' => 'payment_method'];
-        }
         $idempotencyKey = (string) $request->header('Idempotency-Key');
 
-        return DB::transaction(function () use ($tenant, $customer, $normalized, $request, $idempotencyKey, $externalPayment): array {
+        return DB::transaction(function () use ($tenant, $customer, $normalized, $request, $idempotencyKey): array {
             $replay = $this->idempotency->replayOrConflict($tenant['tenant_id'], 'customer', $customer->customerId(), 'customer.checkout', $idempotencyKey, $normalized, lock: true);
 
             if (is_array($replay)) {
@@ -258,6 +253,23 @@ class CommerceService
 
             if ($replay !== null) {
                 return ['error' => $replay];
+            }
+
+            if (! CustomerCommerceAvailability::enabled($tenant['tenant_id'], CustomerCommerceAvailability::LOTTERY_SALES)) {
+                return ['error' => 'lottery_sales_disabled'];
+            }
+
+            $method = $normalized['payment_method'];
+            if (in_array($method, ['wallet', 'affiliate_wallet'], true)
+                && ! CustomerCommerceAvailability::enabled($tenant['tenant_id'], CustomerCommerceAvailability::WALLET)) {
+                return ['error' => 'customer_wallet_disabled'];
+            }
+
+            $externalPayment = $method === 'external_payment'
+                ? $this->externalCheckoutPaymentConfiguration($tenant['tenant_id'])
+                : null;
+            if ($method === 'external_payment' && $externalPayment === null) {
+                return ['error' => 'payment_provider_not_configured', 'field' => 'payment_method'];
             }
 
             $reservationsById = StockReservation::query()

@@ -5,6 +5,7 @@ import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/customer_page_body.dart';
+import '../../../shared/widgets/siamblend_layout.dart';
 import '../data/result_models.dart';
 import 'result_visual_tokens.dart';
 
@@ -19,7 +20,13 @@ class ResultPageBody extends StatelessWidget {
   }
 }
 
-enum ResultSummaryCardVariant { standard, featured, history }
+enum ResultSummaryCardVariant {
+  standard,
+  featured,
+  history,
+  siamblendCompact,
+  siamblendFeatured,
+}
 
 class ResultSummaryCard extends StatelessWidget {
   const ResultSummaryCard({
@@ -38,6 +45,20 @@ class ResultSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (variant == ResultSummaryCardVariant.siamblendCompact ||
+        variant == ResultSummaryCardVariant.siamblendFeatured) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SiamblendPrizes(
+            summary: result.summary,
+            compact: variant == ResultSummaryCardVariant.siamblendCompact,
+          ),
+          if (showUnofficialBadge && result.isUnofficial)
+            const _UnofficialBadge(),
+        ],
+      );
+    }
     final drawDate = result.drawDateText(localeTag(l10n.locale));
     final summary = result.summary;
     final featured = variant == ResultSummaryCardVariant.featured;
@@ -834,6 +855,102 @@ class _UnofficialBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SiamblendPrizes extends StatelessWidget {
+  const _SiamblendPrizes({required this.summary, required this.compact});
+  final RewardSummary summary;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final wide = MediaQuery.sizeOf(context).width >= 960;
+    Widget row(bool primary) {
+      final height = primary
+          ? (wide ? (compact ? 95.0 : 123.0) : (compact ? 76.0 : 89.0))
+          : (wide ? (compact ? 83.0 : 105.0) : (compact ? 67.0 : 76.0));
+      final numberSize = primary
+          ? (wide ? (compact ? 36.0 : 44.0) : (compact ? 31.0 : 35.0))
+          : (wide ? (compact ? 26.0 : 28.0) : (compact ? 22.0 : 23.0));
+      Widget prize(String key, String value) {
+        final label = l10n.resultRewardTitle(key);
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  key == 'reward_1' ? '◆  $label  ◆' : label,
+                  semanticsLabel: label,
+                  textAlign: TextAlign.center,
+                  style: siamblendText(
+                    wide ? 16 : 13,
+                    color: primary ? Colors.white : siamblendMuted,
+                    weight: FontWeight.w400,
+                  ),
+                ),
+                SizedBox(height: wide ? 5 : 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: siamblendText(
+                      numberSize,
+                      color: primary ? siamblendGold : siamblendInk,
+                      weight: FontWeight.w600,
+                      height: 1.08,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Container(
+        constraints: BoxConstraints(minHeight: height),
+        decoration: primary
+            ? const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xff17457c), Color(0xff0a3064)],
+                ),
+              )
+            : null,
+        child: Row(
+          children: [
+            primary
+                ? prize('reward_1', summary.first)
+                : prize('reward_three_digit_1', summary.front3.join(' · ')),
+            Container(
+              width: 1,
+              height: height * .52,
+              color: primary
+                  ? const Color(0x44ffffff)
+                  : const Color(0xffdae2ef),
+            ),
+            primary
+                ? prize('reward_two_digit', summary.last2)
+                : prize('reward_three_digit_2', summary.last3.join(' · ')),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [siamblendShadow],
+      ),
+      child: Column(children: [row(true), row(false)]),
     );
   }
 }

@@ -199,6 +199,13 @@ class _CustomerAppState extends ConsumerState<CustomerApp>
                                             router: router,
                                             child: SaleClosureGuard(
                                               router: router,
+                                              salesEnabled:
+                                                  bootstrap.hasValue &&
+                                                  !bootstrap.hasError &&
+                                                  mobileCustomerRouteAllowed(
+                                                    bootstrap.valueOrNull,
+                                                    '/buy',
+                                                  ),
                                               child:
                                                   _CustomerRuntimeSecurityLayer(
                                                     router: router,

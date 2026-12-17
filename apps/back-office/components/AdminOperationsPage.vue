@@ -2942,7 +2942,11 @@ const saveSettingsForm = async () => {
   saving.value = true
   error.value = null
   try {
-    const payload = buildPayloadFromFields(resource.value.settingsFields, settingsForm)
+    const fields = resource.value.settingsFields.filter(field =>
+      !isTenantSettingsRoute.value || !field.key.startsWith('features.') ||
+      !fieldValuesEqual(settingsForm[field.key], initialFieldValue(field, detail.value)),
+    )
+    const payload = buildPayloadFromFields(fields, settingsForm)
     const response = await api.apiFetch(resource.value.updateEndpoint, apiOptions({
       method: resource.value.updateMethod || 'PATCH',
       body: payload,

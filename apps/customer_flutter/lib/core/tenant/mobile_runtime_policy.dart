@@ -8,6 +8,15 @@ final customerPlatformKeyProvider = Provider<String>((_) {
   return currentCustomerPlatformKey();
 });
 
+final customerWalletEnabledProvider = Provider<bool>((ref) {
+  return ref
+          .watch(mobileBootstrapProvider)
+          .valueOrNull
+          ?.featureFlags
+          .enabled('customer_wallet', fallback: true) ??
+      true;
+});
+
 String currentCustomerPlatformKey({
   bool isWeb = kIsWeb,
   TargetPlatform? targetPlatform,
@@ -387,6 +396,7 @@ const _customerRouteFeaturePolicies = [
   _CustomerRouteFeaturePolicy(
     prefixes: ['/buy', '/search', '/stores'],
     featureKeys: [
+      'lottery_sales',
       'lottery',
       'buy',
       'buy_search',
@@ -396,11 +406,15 @@ const _customerRouteFeaturePolicies = [
   ),
   _CustomerRouteFeaturePolicy(
     prefixes: ['/cart'],
-    featureKeys: ['lottery', 'cart', 'lottery_cart'],
+    featureKeys: ['lottery_sales', 'lottery', 'cart', 'lottery_cart'],
+  ),
+  _CustomerRouteFeaturePolicy(
+    prefixes: ['/checkout/pending'],
+    featureKeys: ['lottery', 'checkout', 'lottery_checkout'],
   ),
   _CustomerRouteFeaturePolicy(
     prefixes: ['/checkout'],
-    featureKeys: ['lottery', 'checkout', 'lottery_checkout'],
+    featureKeys: ['lottery_sales', 'lottery', 'checkout', 'lottery_checkout'],
   ),
   _CustomerRouteFeaturePolicy(
     prefixes: ['/tickets'],
@@ -426,7 +440,7 @@ const _customerRouteFeaturePolicies = [
   ),
   _CustomerRouteFeaturePolicy(
     prefixes: ['/topup'],
-    featureKeys: ['wallet', 'topup', 'wallet_topup'],
+    featureKeys: ['customer_wallet', 'wallet', 'topup', 'wallet_topup'],
   ),
   _CustomerRouteFeaturePolicy(
     prefixes: ['/reward-claims'],
@@ -481,7 +495,7 @@ const _customerRouteFeaturePolicies = [
     featureKeys: ['purchase_history', 'orders', 'order_history'],
   ),
   _CustomerRouteFeaturePolicy(
-    prefixes: ['/news'],
+    prefixes: ['/news', '/lucky-numbers', '/creators'],
     featureKeys: ['news', 'announcements'],
   ),
 ];

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Activities\Services;
 
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Models\ActivityClaim;
 use App\Models\Customer;
 use App\Models\Game;
@@ -683,6 +684,11 @@ class TenantActivityService
                 return ['error' => 'validation_failed'];
             }
 
+            if ($normalized['payout_method'] === 'wallet_credit'
+                && ! CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::WALLET)) {
+                return ['error' => 'customer_wallet_disabled'];
+            }
+
             if ($normalized['payout_method'] === 'bank_transfer' && ! $this->hasUsableBankAccount($normalized['bank_account'])) {
                 return ['error' => 'validation_failed'];
             }
@@ -1303,8 +1309,10 @@ class TenantActivityService
                 if (! $this->hasUsableBankAccount($bankAccount)) {
                     return null;
                 }
-            } else {
+            } elseif (CustomerCommerceAvailability::enabled((string) $award->tenant_id, CustomerCommerceAvailability::WALLET)) {
                 $walletId = $this->customerAuth->ensurePrimaryWallet((string) $award->tenant_id, (string) $award->customer_id);
+            } else {
+                return null;
             }
 
             $claimId = 'acl_'.Str::ulid()->toBase32();

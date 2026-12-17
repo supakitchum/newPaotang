@@ -2,6 +2,7 @@
 
 namespace App\Modules\Growth\Services;
 
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Models\AffiliateAccount;
 use App\Models\AffiliateAttribution;
 use App\Models\AffiliateLink;
@@ -1481,6 +1482,11 @@ class GrowthService
             'customer.affiliate.payouts.store',
             $normalized,
             function () use ($tenantId, $customer, $affiliate, $normalized): array {
+                if ($normalized['payout_method'] === 'wallet_credit'
+                    && ! CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::WALLET)) {
+                    return ['error' => 'customer_wallet_disabled'];
+                }
+
                 $lockedAffiliate = AffiliateAccount::query()
                     ->where('tenant_id', $tenantId)
                     ->where('id', $affiliate->id)

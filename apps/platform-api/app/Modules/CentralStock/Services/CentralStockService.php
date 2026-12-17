@@ -30,6 +30,7 @@ use App\Modules\Pricing\Services\LotterySalePriceService;
 use App\Shared\Audit\AuditLogger;
 use App\Shared\Auth\AdminSessionContext;
 use App\Support\PublicUrl;
+use App\Support\YoutubeLiveUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -159,6 +160,11 @@ class CentralStockService
             if (! $this->canParseDate($payload['draw_at'] ?? null)) {
                 $errors['draw_at'][] = 'The draw_at field must be a valid date-time.';
             }
+        }
+
+        $youtubeUrl = $payload['youtube_live_url'] ?? null;
+        if ($youtubeUrl !== null && (! is_string($youtubeUrl) || strlen($youtubeUrl) > 2048 || ! YoutubeLiveUrl::isAllowedOrEmpty($youtubeUrl))) {
+            $errors['youtube_live_url'][] = 'Enter a valid YouTube video or live stream URL.';
         }
 
         if ($creating || array_key_exists('close_at', $payload)) {
@@ -346,6 +352,7 @@ class CentralStockService
                 'name' => trim((string) $payload['name']),
                 'sale_start_at' => $this->toTimestamp($payload['sale_start_at']),
                 'draw_at' => $this->toTimestamp($payload['draw_at']),
+                'youtube_live_url' => YoutubeLiveUrl::watchUrl($payload['youtube_live_url'] ?? null),
                 'close_at' => $this->toTimestamp($payload['close_at']),
                 'closed_at' => null,
                 'archived_at' => null,
@@ -386,6 +393,10 @@ class CentralStockService
 
             if (array_key_exists('draw_at', $payload)) {
                 $updates['draw_at'] = $this->toTimestamp($payload['draw_at']);
+            }
+
+            if (array_key_exists('youtube_live_url', $payload)) {
+                $updates['youtube_live_url'] = YoutubeLiveUrl::watchUrl($payload['youtube_live_url']);
             }
 
             if (array_key_exists('sale_start_at', $payload)) {
@@ -6751,6 +6762,7 @@ class CentralStockService
             'sale_start_at' => $game->sale_start_at,
             'draw_at' => $game->draw_at,
             'close_at' => $game->close_at,
+            'youtube_live_url' => $game->youtube_live_url,
             'server_time' => now()->toISOString(),
             'status' => (string) $game->status,
             'closed_at' => $game->closed_at,

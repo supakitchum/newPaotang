@@ -987,6 +987,8 @@ const tenantSettingsFields: OperationFormField[] = [
   { key: 'site.support_url', label: 'Support URL', type: 'url', placeholder: 'https://support.example.com', help: 'Must be an HTTPS URL.' },
   { key: 'site.lottery_product_label', label: 'Lottery product label', placeholder: 'L6', maxLength: 32, help: 'Short runtime product marker shown across customer ticket and receipt surfaces.' },
   { key: 'site.ticket_image_watermark', label: 'Ticket image watermark', maxLength: 64, help: 'Optional runtime watermark for generated ticket artwork.' },
+  { key: 'features.customer_wallet', label: 'Customer wallet', type: 'checkbox', defaultValue: true, help: 'Show the wallet and allow top-ups and wallet payments.' },
+  { key: 'features.lottery_sales', label: 'Lottery sales', type: 'checkbox', defaultValue: true, help: 'Allow customers to search, reserve, and buy lottery tickets.' },
   { key: 'legal.terms_content', label: 'Terms and conditions', type: 'textarea', sourceKey: 'legal.terms_content', placeholder: defaultTermsContentPlaceholder, help: 'Shown on the customer Terms page. Leave blank to use the default text with the current site name.' },
   { key: 'legal.terms_content_i18n.th-TH', label: 'Terms and conditions (Thai)', type: 'textarea', sourceKey: 'legal.terms_content_i18n.th-TH', placeholder: defaultTermsContentPlaceholder },
   { key: 'legal.terms_content_i18n.en-US', label: 'Terms and conditions (English)', type: 'textarea', sourceKey: 'legal.terms_content_i18n.en-US', placeholder: 'Terms of use' },
@@ -1011,12 +1013,18 @@ const tenantSettingsFields: OperationFormField[] = [
   { key: 'maintenance.retry_after_seconds', label: 'Retry after seconds', type: 'number', sourceKey: 'maintenance.retry_after_seconds', min: 0, step: 1 },
   { key: 'maintenance.allowed_routes', label: 'Allowed routes', type: 'lines', sourceKey: 'maintenance.allowed_routes', placeholder: '/\n/login' },
   { key: 'maintenance.blocked_route_patterns', label: 'Blocked route patterns', type: 'lines', sourceKey: 'maintenance.blocked_route_patterns', placeholder: '/checkout/*' },
-  { key: 'live.waiting_result_youtube_url', label: 'Waiting result YouTube URL', type: 'url', sourceKey: 'live.tenant_override_youtube_url', placeholder: 'https://www.youtube.com/watch?v=...', help: 'Leave blank to use the Central default livestream.' },
   { key: 'api.base_url', label: 'API base URL', type: 'url', sourceKey: 'api.base_url', help: 'Advanced setting. Changing this can prevent customer apps from connecting.' },
   { key: 'api.realtime_url', label: 'Realtime URL', type: 'url', sourceKey: 'api.realtime_url', help: 'Supports HTTP, HTTPS, WS, or WSS URLs.' },
   { key: 'api.asset_cdn_base_url', label: 'Asset CDN base URL', type: 'url', sourceKey: 'api.asset_cdn_base_url' },
 ]
 const tenantSettingsSections: OperationSettingsSection[] = [
+  {
+    key: 'customer-services',
+    title: 'Customer services',
+    description: 'Turn the wallet and lottery sales on or off for this store.',
+    icon: 'ri-toggle-line',
+    fieldKeys: ['features.customer_wallet', 'features.lottery_sales'],
+  },
   {
     key: 'store',
     title: 'Store information',
@@ -1089,13 +1097,6 @@ const tenantSettingsSections: OperationSettingsSection[] = [
       'maintenance.allowed_routes',
       'maintenance.blocked_route_patterns',
     ],
-  },
-  {
-    key: 'live',
-    title: 'Result livestream',
-    description: 'Video shown while customers wait for the current draw result.',
-    icon: 'ri-live-line',
-    fieldKeys: ['live.waiting_result_youtube_url'],
   },
   {
     key: 'connections',
@@ -1507,6 +1508,14 @@ const partnerProvisionFields: OperationFormField[] = [
   { key: 'features.affiliate', label: 'Affiliate feature', type: 'checkbox', defaultValue: false },
   { key: 'features.custom_domain', label: 'Custom domain feature', type: 'checkbox', defaultValue: false },
 ]
+const gameYoutubeField: OperationFormField = {
+  key: 'youtube_live_url',
+  label: 'YouTube link for this draw',
+  type: 'url',
+  placeholder: 'https://www.youtube.com/live/…',
+  emptyValue: 'string',
+  help: 'Use the video link for this draw. The same link appears in replays when results are published.',
+}
 const gameCreateFields: OperationFormField[] = [
   { key: 'name', label: 'Game name', required: true, placeholder: 'May 2026 Draw' },
   {
@@ -1523,6 +1532,7 @@ const gameCreateFields: OperationFormField[] = [
     help: 'Central sale opening and closing date-time.',
   },
   { key: 'draw_at', label: 'Draw at', type: 'datetime-local', required: true, help: 'Game code is generated from the draw date as DDMMBBBB, for example 01042569.' },
+  gameYoutubeField,
   { key: 'status', label: 'Initial status', type: 'select', options: gameCreateStatusOptions, defaultValue: 'draft', required: true },
 ]
 const gameUpdateFields: OperationFormField[] = [
@@ -1540,6 +1550,7 @@ const gameUpdateFields: OperationFormField[] = [
     help: 'Sale close must be after sale start and before draw.',
   },
   { key: 'draw_at', label: 'Draw at', type: 'datetime-local', help: 'Changing this date regenerates the game code as DDMMBBBB.' },
+  gameYoutubeField,
   {
     key: 'status',
     label: 'Lifecycle transition',
@@ -1647,6 +1658,7 @@ const gameDetailFields: OperationColumn[] = [
   { key: 'sale_start_at', label: 'Sale start', type: 'datetime' },
   { key: 'close_at', label: 'Sale close', type: 'datetime' },
   { key: 'draw_at', label: 'Draw at', type: 'datetime' },
+  { key: 'youtube_live_url', label: 'YouTube link for this draw' },
   { key: 'metadata', label: 'Metadata', type: 'object-summary' },
 ]
 const centralSalePriceRuleDetailFields: OperationColumn[] = [
@@ -1706,26 +1718,6 @@ const rewardNumberUpdateFields: OperationFormField[] = [
 ]
 const rewardPayoutUpdateFields: OperationFormField[] = [
   { key: 'payout_amount_updates', label: 'Payout amounts', type: 'reward-prize-amount-grid', sourceKey: 'prizes', required: true, partial: true, help: rewardPrizeAmountHelp },
-]
-const centralRewardLiveFields: OperationFormField[] = [
-  {
-    key: 'waiting_result_youtube_url',
-    label: 'YouTube live URL',
-    sourceKey: 'live_settings.waiting_result_youtube_url',
-    placeholder: 'https://www.youtube.com/watch?v=...',
-    emptyValue: 'string',
-    help: 'Default livestream used on the customer waiting-result page when a tenant has no override.',
-  },
-]
-const tenantRewardLiveFields: OperationFormField[] = [
-  {
-    key: 'live.waiting_result_youtube_url',
-    label: 'YouTube live override URL',
-    sourceKey: 'live_settings.tenant_override_youtube_url',
-    placeholder: 'Leave blank to use Central default',
-    emptyValue: 'string',
-    help: 'Tenant override for the customer waiting-result page. Leave blank to inherit the Central Rewards default.',
-  },
 ]
 const tenant: OperationResource[] = [
   {
@@ -1795,15 +1787,6 @@ const tenant: OperationResource[] = [
         formFields: priceRuleUpdateFields,
       },
     ],
-    collectionActions: [{
-      key: 'update-live',
-      label: 'Set YouTube live override',
-      method: 'PATCH',
-      endpoint: '/admin/tenant/price-rules/live-settings',
-      variant: 'info',
-      formFields: tenantRewardLiveFields,
-      contextFields: ['live_settings.waiting_result_youtube_url', 'live_settings.central_default_youtube_url', 'live_settings.source'],
-    }],
   },
   {
     scope: 'tenant',
@@ -3676,14 +3659,6 @@ const central: OperationResource[] = [
       label: 'Record reward result',
       endpoint: '/admin/central/rewards',
       formFields: rewardCreateFields,
-    }, {
-      key: 'update-live',
-      label: 'Set YouTube live default',
-      method: 'PATCH',
-      endpoint: '/admin/central/rewards/live-settings',
-      variant: 'info',
-      formFields: centralRewardLiveFields,
-      contextFields: ['live_settings.waiting_result_youtube_url', 'live_settings.source', 'live_settings.updated_at'],
     }],
   },
   {

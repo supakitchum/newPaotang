@@ -15,6 +15,7 @@ class Game extends BaseModel
         'name',
         'sale_start_at',
         'draw_at',
+        'youtube_live_url',
         'close_at',
         'closed_at',
         'archived_at',

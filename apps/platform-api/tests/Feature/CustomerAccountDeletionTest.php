@@ -122,7 +122,15 @@ class CustomerAccountDeletionTest extends TestCase
             'updated_at' => now()->subDays(8),
         ]);
 
+        $owner = ['tenant_id' => 'ten_due', 'customer_id' => 'cus_due'];
+        DB::table('creator_posts')->insert($owner + [
+            'id' => 'post_due', 'body' => 'A post', 'images' => '[]', 'created_at' => now(),
+        ]);
+        DB::table('creator_follows')->insert($owner + ['source_name' => 'Example']);
+
         $result = app(CustomerAccountDeletionService::class)->processDue();
+        $this->assertDatabaseMissing('creator_posts', $owner);
+        $this->assertDatabaseMissing('creator_follows', $owner);
         $this->assertSame(1, $result['completed']);
         $this->assertDatabaseHas('customers', [
             'id' => 'cus_due',

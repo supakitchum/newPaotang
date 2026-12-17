@@ -119,6 +119,36 @@ const customerFeatureRoutes = <CustomerFeatureRoute>[
     public: true,
   ),
   CustomerFeatureRoute(
+    path: '/result/check',
+    key: 'result_check',
+    group: CustomerFeatureGroup.lottery,
+    public: true,
+  ),
+  CustomerFeatureRoute(
+    path: '/result/statistics',
+    key: 'result_statistics',
+    group: CustomerFeatureGroup.lottery,
+    public: true,
+  ),
+  CustomerFeatureRoute(
+    path: '/creators',
+    key: 'creators',
+    group: CustomerFeatureGroup.lottery,
+    public: true,
+  ),
+  CustomerFeatureRoute(
+    path: '/dreams',
+    key: 'dreams',
+    group: CustomerFeatureGroup.lottery,
+    public: true,
+  ),
+  CustomerFeatureRoute(
+    path: '/lucky-numbers',
+    key: 'lucky_numbers',
+    group: CustomerFeatureGroup.lottery,
+    public: true,
+  ),
+  CustomerFeatureRoute(
     path: '/results',
     key: 'results',
     group: CustomerFeatureGroup.lottery,
