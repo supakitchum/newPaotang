@@ -17,6 +17,7 @@ import 'package:customer_flutter/features/home/presentation/home_screen.dart';
 import 'package:customer_flutter/features/news/data/news_models.dart';
 import 'package:customer_flutter/features/news/data/news_repository.dart';
 import 'package:customer_flutter/features/notifications/data/customer_notification_repository.dart';
+import 'package:customer_flutter/features/results/data/draw_broadcast_repository.dart';
 import 'package:customer_flutter/features/results/data/result_models.dart';
 import 'package:customer_flutter/features/results/data/result_repository.dart';
 import 'package:customer_flutter/features/support/data/support_repository.dart';
@@ -29,6 +30,141 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 void main() {
+  testWidgets(
+    'home keeps a valid accessibility tree through carousel and rotation',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1032, 1376);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpHome(tester, activities: _activityFixtures);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('home-news-slideshow')),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(1376, 1032);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    },
+  );
+
+  test('home news selects full resolution only for wide viewports', () {
+    final item = NewsItem.fromJson({
+      'id': 'responsive',
+      'image_thumb_url': 'https://news.test/thumb.webp',
+      'image_full_url': 'https://news.test/full.webp',
+    });
+    expect(homeNewsCoverUrl(item, viewportWidth: 390), item.coverUrl);
+    expect(homeNewsCoverUrl(item, viewportWidth: 768), item.detailImageUrl);
+    expect(homeNewsCoverUrl(item, viewportWidth: 1366), item.detailImageUrl);
+    final fallback = NewsItem.fromJson({
+      'id': 'fallback',
+      'cover_url': 'https://news.test/cover.webp',
+    });
+    expect(homeNewsCoverUrl(fallback, viewportWidth: 1024), fallback.coverUrl);
+  });
+
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 844),
+    Size(768, 1024),
+    Size(1032, 1376),
+    Size(1376, 1032),
+  ]) {
+    testWidgets('home activity and news fit the content column at $size', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpHome(tester, activities: _activityFixtures);
+      await tester.pumpAndSettle();
+      final slide = find.byKey(const ValueKey('home-news-slideshow'));
+      await tester.ensureVisible(slide);
+      await tester.pumpAndSettle();
+      final slideRect = tester.getRect(slide);
+      final resultRect = tester.getRect(
+        find.byKey(const ValueKey('home-result-section')),
+      );
+      expect(slideRect.width, closeTo(resultRect.width, 0.1));
+      expect(slideRect.left, closeTo(resultRect.left, 0.1));
+      expect(slideRect.height, closeTo(slideRect.width * 9 / 16, 0.1));
+      final activityRect = tester.getRect(
+        find.byKey(const ValueKey('home-activities-carousel')),
+      );
+      expect(activityRect.left, closeTo(resultRect.left, 0.1));
+      expect(activityRect.width, closeTo(resultRect.width, 0.1));
+      final artworkRect = tester.getRect(
+        find.byKey(const ValueKey('home-activity-artwork-activity_1')),
+      );
+      expect(artworkRect.width / artworkRect.height, closeTo(16 / 9, 0.01));
+      if (size.width == 320) {
+        expect(artworkRect.width, closeTo(activityRect.width, 0.1));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('home hides wallet and lottery search when switched off', (
+    tester,
+  ) async {
+    await _pumpHome(
+      tester,
+      activities: _activityFixtures,
+      featureFlags: const {'customer_wallet': false, 'lottery_sales': false},
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('home-header-wallet')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home-lottery-search-button')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('home-result-section')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-activities-carousel')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('home-news-slideshow')), findsOneWidget);
+  });
+
+  testWidgets('home news indicators wrap on a narrow display', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 740);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _pumpHome(
+      tester,
+      news: List.generate(
+        26,
+        (index) => NewsItem.fromJson({'id': 'news_$index'}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(
+      find.byKey(const ValueKey('home-news-indicator-active-0')),
+    );
+    final last = tester.getTopLeft(
+      find.byKey(const ValueKey('home-news-indicator-25')),
+    );
+    expect(last.dy, greaterThan(first.dy));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'first news image appears without waiting for a slow later image',
     (tester) async {
@@ -57,13 +193,14 @@ void main() {
         },
       );
       await tester.pumpAndSettle();
-      expect(requested, ['first', 'later']);
+      expect(requested, ['first']);
       expect(
         find.byKey(const ValueKey('home-news-slideshow-preload')),
         findsOneWidget,
       );
       firstImage.complete();
       await tester.pumpAndSettle();
+      expect(requested, ['first', 'later']);
       expect(laterImage.isCompleted, isFalse);
       expect(
         find.byKey(const ValueKey('home-news-active-first')),
@@ -600,7 +737,338 @@ void main() {
     expect(find.text('/campaign/special?ref=home'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  const sellingGame = CurrentGame(
+    id: 'current',
+    name: 'งวดทดสอบ',
+    status: 'open',
+    drawAt: '2026-12-30T16:00:00+07:00',
+    serverTime: '2026-12-17T09:00:00+07:00',
+  );
+  for (final member in [true, false]) {
+    for (final sales in [true, false]) {
+      for (final wallet in [true, false]) {
+        testWidgets('Siamblend member=$member sales=$sales wallet=$wallet', (
+          tester,
+        ) async {
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          final router = GoRouter(
+            routes: [
+              GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+              GoRoute(
+                path: '/buy/search',
+                builder: (_, state) => _RouteEcho(uri: state.uri),
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+          await _pumpHomeRouter(
+            tester,
+            router,
+            config: _siamblendConfig,
+            member: member,
+            featureFlags: {'lottery_sales': sales, 'customer_wallet': wallet},
+            resultBundle: RewardResultBundle(
+              currentGame: sellingGame,
+              history: const [],
+              selectedResult: RewardResultGame.fromPublicSummary({
+                'game_id': 'previous',
+                'status': 'published',
+                'official_status': 'published',
+                'draw_at': '2026-12-16T16:00:00+07:00',
+                'prizes': [
+                  {'prize_type': 'first_prize', 'prize_number': '011781'},
+                ],
+              }),
+            ),
+          );
+          for (final size in const [
+            Size(320, 690),
+            Size(375, 812),
+            Size(390, 844),
+            Size(768, 1024),
+            Size(960, 820),
+            Size(1280, 720),
+            Size(1280, 800),
+          ]) {
+            tester.view.physicalSize = size;
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('home-header-wallet')),
+              wallet ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('เข้าสู่ระบบ'),
+              member ? findsNothing : findsOneWidget,
+            );
+            expect(
+              find.text('เปิดขายงวดนี้'),
+              sales ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.textContaining('30 ธ.ค.'),
+              sales ? findsOneWidget : findsNothing,
+            );
+            expect(find.textContaining('16 ธ.ค.'), findsOneWidget);
+            expect(find.text('011781'), findsOneWidget);
+            final prizes = tester.getRect(
+              find.byKey(const ValueKey('home-result-section')),
+            );
+            final shortcuts = tester.getRect(
+              find.byKey(const ValueKey('siamblend-home-shortcuts')),
+            );
+            final news = tester.getRect(
+              find.byKey(const ValueKey('siamblend-home-news-rail')),
+            );
+            expect(prizes.left, news.left);
+            expect(prizes.right, news.right);
+            expect(shortcuts.left, news.left);
+            expect(shortcuts.right, news.right);
+            expect(prizes.bottom, lessThanOrEqualTo(shortcuts.top));
+            expect(shortcuts.bottom, lessThan(news.top));
+            expect(find.byType(TextField), findsNothing);
+            expect(find.text('ค้นหาเลข'), findsNothing);
+            expect(find.text('สลากฯ ทั้งหมด'), findsNothing);
+            expect(
+              find.byKey(const ValueKey('home-lottery-search-button')),
+              sales ? findsOneWidget : findsNothing,
+            );
+            expect(tester.takeException(), isNull);
+          }
+          tester.view.physicalSize = const Size(320, 690);
+          tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          await tester.pumpAndSettle();
+          if (sales) {
+            for (final index in [1, 3, 6]) {
+              await tester.tap(
+                find.byKey(ValueKey('home-lottery-search-placeholder-$index')),
+              );
+              await tester.pumpAndSettle();
+              expect(find.text('/buy/search'), findsOneWidget);
+              router.pop();
+              await tester.pumpAndSettle();
+            }
+          }
+        });
+      }
+    }
+  }
+
+  testWidgets(
+    'Siamblend creator and dream shortcuts work while sales and wallet are disabled',
+    (tester) async {
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+          GoRoute(
+            path: '/creators',
+            builder: (_, state) => _RouteEcho(uri: state.uri),
+          ),
+          GoRoute(
+            path: '/dreams',
+            builder: (_, state) => _RouteEcho(uri: state.uri),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await _pumpHomeRouter(
+        tester,
+        router,
+        config: _siamblendConfig,
+        featureFlags: const {'lottery_sales': false, 'customer_wallet': false},
+      );
+      await tester.pumpAndSettle();
+      for (final id in ['dreams', 'creators']) {
+        final link = find.byKey(ValueKey('siamblend-shortcut-$id'));
+        await tester.ensureVisible(link);
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(find.text('/$id'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'Siamblend closed home orders prizes, guest actions, shortcuts and news',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpHome(
+        tester,
+        config: _siamblendConfig,
+        broadcast: const DrawBroadcastFeed(
+          current: DrawBroadcast(
+            gameName: 'งวดปัจจุบัน',
+            drawAt: null,
+            videoId: 'M7lc1UVf-VE',
+            isLive: true,
+          ),
+        ),
+        activities: _activityFixtures,
+        news: List.generate(
+          6,
+          (index) => NewsItem.fromJson({
+            'id': 'news_$index',
+            'title': index == 1
+                ? 'เลขดัง'
+                : 'วิธีอ่านผลสลากกินแบ่งรัฐบาลและตรวจรางวัลให้ตรงกับงวด',
+            'slug': 'lottery-news-$index',
+            if (index == 0) ...{
+              'image_thumb_url': 'https://news.test/lottery-thumb.jpg',
+              'image_full_url': 'https://news.test/lottery-full.jpg',
+            },
+            if (index != 2) 'published_at': '2026-12-08T10:00:00+07:00',
+          }),
+        ),
+        featureFlags: const {'customer_wallet': false, 'lottery_sales': false},
+      );
+      await tester.pumpAndSettle();
+
+      final shortcuts = find.byKey(const ValueKey('siamblend-home-shortcuts'));
+      final rail = find.byKey(const ValueKey('siamblend-home-news-rail'));
+      await tester.ensureVisible(rail);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: shortcuts, matching: find.byType(Image)),
+        findsNWidgets(6),
+      );
+      expect(find.text('เจ้าแม่และสำนัก'), findsOneWidget);
+      expect(find.text('ถ่ายทอดสด'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('siamblend-shortcut-live')),
+          matching: find.text('LIVE'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('ข่าวหวย'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-news-slideshow')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-lottery-search-button')),
+        findsNothing,
+      );
+      expect(
+        tester.getRect(shortcuts).bottom,
+        lessThan(tester.getRect(rail).top),
+      );
+      expect(
+        tester.getRect(rail).bottom,
+        lessThan(
+          tester
+              .getRect(find.byKey(const ValueKey('home-activities-section')))
+              .top,
+        ),
+      );
+
+      final first = find.byKey(const ValueKey('home-news-slide-news_0'));
+      final second = find.byKey(const ValueKey('home-news-slide-news_1'));
+      final railRect = tester.getRect(rail);
+      expect(tester.getSize(first).width, lessThan(railRect.width / 2));
+      expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
+      expect(railRect.contains(tester.getCenter(second)), isTrue);
+      final cover = find
+          .descendant(of: first, matching: find.byType(Image))
+          .first;
+      expect(
+        tester.widget<Image>(cover).image,
+        const NetworkImage('https://news.test/lottery-thumb.jpg'),
+      );
+      expect(tester.getTopLeft(cover), tester.getTopLeft(first));
+      expect(tester.getSize(cover).width, tester.getSize(first).width);
+      expect(
+        tester.getSize(cover).height,
+        greaterThan(tester.getSize(first).height / 2),
+      );
+      expect(
+        tester.getBottomLeft(cover).dy,
+        lessThan(
+          tester
+              .getTopLeft(
+                find.descendant(of: first, matching: find.byType(Text)).first,
+              )
+              .dy,
+        ),
+      );
+      final fallback = find.descendant(
+        of: second,
+        matching: find.byType(Image),
+      );
+      expect(tester.widget<Image>(fallback).image, isA<AssetImage>());
+      expect(tester.getSize(cover).aspectRatio, closeTo(3 / 2, 0.001));
+      expect(tester.getSize(fallback), tester.getSize(cover));
+      expect(tester.getSize(second).height, tester.getSize(first).height);
+      expect(
+        tester.getTopLeft(find.text('เลขดัง')).dy,
+        tester
+            .getTopLeft(
+              find.descendant(of: first, matching: find.byType(Text)).last,
+            )
+            .dy,
+      );
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('เริ่มซื้อสลากดิจิทัล'), findsNothing);
+      expect(
+        tester
+            .getBottomLeft(find.byKey(const ValueKey('home-result-section')))
+            .dy,
+        lessThan(tester.getTopLeft(find.text('เข้าสู่ระบบ')).dy),
+      );
+
+      final previous = find.byTooltip('ข่าวก่อนหน้า');
+      final next = find.byTooltip('ข่าวถัดไป');
+      final initialLeft = tester.getTopLeft(second).dx;
+      await tester.drag(rail, const Offset(-132, 0));
+      await tester.pumpAndSettle();
+      final afterDrag = tester.getTopLeft(second).dx;
+      expect(afterDrag, lessThan(initialLeft));
+      await tester.ensureVisible(previous);
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(second).dx, greaterThan(afterDrag));
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(second).dx, lessThan(initialLeft));
+
+      tester.view.physicalSize = const Size(1280, 720);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(second).width, greaterThan(200));
+      expect(tester.getSize(fallback).height, greaterThan(140));
+      expect(
+        tester.widget<Image>(cover).image,
+        const NetworkImage('https://news.test/lottery-full.jpg'),
+      );
+      final noDateCover = find.descendant(
+        of: find.byKey(const ValueKey('home-news-slide-news_2')),
+        matching: find.byType(Image),
+      );
+      expect(tester.getSize(fallback), tester.getSize(cover));
+      expect(tester.getSize(noDateCover), tester.getSize(cover));
+      expect(next, findsOneWidget);
+      expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
+      expect(
+        tester.getTopLeft(second).dx,
+        greaterThan(tester.getTopLeft(first).dx),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
+
+const _siamblendConfig = AppConfig(
+  apiBaseUrl: 'https://siamblend.com/api/v1',
+  defaultLocale: 'th-TH',
+  tenantHost: 'siamblend.com',
+);
 
 Future<void> _pumpHome(
   WidgetTester tester, {
@@ -609,20 +1077,19 @@ Future<void> _pumpHome(
   HomeNewsPreloader? imagePreloader,
   CurrentGame? currentGame,
   RewardResultBundle? resultBundle,
+  Map<String, bool> featureFlags = const {},
+  AppConfig config = _testConfig,
+  DrawBroadcastFeed broadcast = const DrawBroadcastFeed(),
 }) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(
-          const AppConfig(
-            apiBaseUrl: 'https://partner.example.com/api/v1',
-            defaultLocale: 'th-TH',
-          ),
-        ),
+        appConfigProvider.overrideWithValue(config),
+        drawBroadcastProvider.overrideWith((_) async => broadcast),
         authTokenStoreProvider.overrideWithValue(AuthTokenStore()),
         mobileBootstrapProvider.overrideWith(
-          (_) async => MobileBootstrap.fromJson(const {
-            'featureFlags': {'customer_support': false},
+          (_) async => MobileBootstrap.fromJson({
+            'featureFlags': {'customer_support': false, ...featureFlags},
           }),
         ),
         supportUnreadCountProvider.overrideWith((_) async => 0),
@@ -688,16 +1155,26 @@ Future<void> _pumpHomeRouter(
   List<ActivityItem> activities = const <ActivityItem>[],
   List<NewsItem> news = _homeNewsFixtures,
   int notificationUnreadCount = 0,
+  AppConfig config = _testConfig,
+  bool member = true,
+  Map<String, bool> featureFlags = const {},
+  RewardResultBundle? resultBundle,
 }) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(_testConfig),
+        appConfigProvider.overrideWithValue(config),
+        drawBroadcastProvider.overrideWith(
+          (_) async => const DrawBroadcastFeed(),
+        ),
         authTokenStoreProvider.overrideWithValue(AuthTokenStore()),
-        authControllerProvider.overrideWith((_) => _authenticatedController()),
+        if (member)
+          authControllerProvider.overrideWith(
+            (_) => _authenticatedController(),
+          ),
         mobileBootstrapProvider.overrideWith(
-          (_) async => MobileBootstrap.fromJson(const {
-            'featureFlags': {'customer_support': false},
+          (_) async => MobileBootstrap.fromJson({
+            'featureFlags': {'customer_support': false, ...featureFlags},
           }),
         ),
         supportUnreadCountProvider.overrideWith((_) async => 0),
@@ -719,7 +1196,9 @@ Future<void> _pumpHomeRouter(
         ),
         activityListProvider.overrideWith((_) async => activities),
         newsListProvider.overrideWith((_) async => news),
-        currentResultProvider.overrideWith((_) async => _homeResultBundle()),
+        currentResultProvider.overrideWith(
+          (_) async => resultBundle ?? _homeResultBundle(),
+        ),
       ],
       child: MaterialApp.router(
         locale: fallbackCustomerLocale,

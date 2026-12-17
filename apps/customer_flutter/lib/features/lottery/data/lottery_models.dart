@@ -14,22 +14,17 @@ class LotteryStockPage {
 
   factory LotteryStockPage.fromJson(Object? json) {
     final payload = unwrapPayload(json);
-    final meta = {
-      ...asMap(payload['pagination']),
-      ...unwrapMeta(json),
-    };
+    final meta = {...asMap(payload['pagination']), ...unwrapMeta(json)};
     final seller = asMap(payload['seller']);
     final rows = unwrapDataList(json);
     final items = rows.isNotEmpty
         ? rows
         : asMapList(payload['lotteries'] ?? payload['items']);
     return LotteryStockPage(
-      items: items.map(LotteryStockItem.fromJson).toList(
-            growable: false,
-          ),
+      items: items.map(LotteryStockItem.fromJson).toList(growable: false),
       nextCursor:
           (meta['next_cursor'] ?? meta['cursor'] ?? meta['seed'])?.toString() ??
-              '',
+          '',
       hasMore: _stockPageHasMore(meta['has_more']),
       gameId: meta['game_id']?.toString() ?? '',
       sellerName: (seller['name'] ?? meta['seller_name'])?.toString() ?? '',
@@ -79,36 +74,40 @@ class LotteryStockItem {
   factory LotteryStockItem.fromJson(Map<String, dynamic> json) {
     final id =
         (json['id'] ?? json['stock_item_id'] ?? json['token'])?.toString() ??
-            '';
+        '';
     final localStockItemId =
         (json['local_stock_item_id'] ?? json['id'] ?? json['token'])
-                ?.toString() ??
-            '';
+            ?.toString() ??
+        '';
     final number = _normalizeLotteryNumber(
       json['full_number'] ??
           json['number'] ??
           json['lottery_number'] ??
           json['fullNumber'],
     );
+    final seller = json['seller'];
+    final sellerName = seller is Map ? seller['name'] : seller;
     return LotteryStockItem(
       id: id,
       token: json['token']?.toString() ?? id,
       localStockItemId: localStockItemId,
       stockRef:
           (json['stock_ref'] ?? json['virtual_stock_ref'] ?? id)?.toString() ??
-              '',
+          '',
       number: number,
-      sellerName: (json['seller'] ??
-              json['seller_name'] ??
-              json['store_name'] ??
-              json['store']?['name'] ??
-              '')
-          .toString(),
+      sellerName:
+          (sellerName ??
+                  json['seller_name'] ??
+                  json['store_name'] ??
+                  json['store']?['name'] ??
+                  '')
+              .toString(),
       storeName:
-          (json['store_name'] ?? json['store']?['name'] ?? json['seller'] ?? '')
+          (json['store_name'] ?? json['store']?['name'] ?? sellerName ?? '')
               .toString(),
       price: moneyToDisplayNumber(json['price'], fallback: 80),
-      remainingCount: int.tryParse(json['remaining_count']?.toString() ?? '') ??
+      remainingCount:
+          int.tryParse(json['remaining_count']?.toString() ?? '') ??
           int.tryParse(json['available_count']?.toString() ?? '') ??
           1,
       status: (json['availability_status'] ?? json['status'] ?? 'available')
@@ -119,17 +118,19 @@ class LotteryStockItem {
       reservationExpiresAt:
           json['reservation_expires_at'] ?? json['expires_at'],
       serverTime: json['server_time'],
-      imageUrl: (json['image_url'] ??
-              json['image_full_url'] ??
-              json['preview_image_url'] ??
-              json['image'] ??
-              '')
-          .toString(),
-      thumbUrl: (json['image_thumb_url'] ??
-              json['thumb_url'] ??
-              json['thumbnail_url'] ??
-              '')
-          .toString(),
+      imageUrl:
+          (json['image_url'] ??
+                  json['image_full_url'] ??
+                  json['preview_image_url'] ??
+                  json['image'] ??
+                  '')
+              .toString(),
+      thumbUrl:
+          (json['image_thumb_url'] ??
+                  json['thumb_url'] ??
+                  json['thumbnail_url'] ??
+                  '')
+              .toString(),
       imageStatus: (json['image_status'] ?? '').toString().toLowerCase(),
       imageError: (json['image_error'] ?? '').toString(),
       raw: Map<String, dynamic>.from(json),
@@ -137,7 +138,8 @@ class LotteryStockItem {
           .toString()
           .trim()
           .toLowerCase(),
-      priceFlashKey: int.tryParse(
+      priceFlashKey:
+          int.tryParse(
             (json['priceFlashKey'] ?? json['price_flash_key'] ?? '').toString(),
           ) ??
           0,
@@ -266,7 +268,8 @@ class LotteryReservation {
       json['reservationId'],
       reservation['id'],
     ]);
-    final expiresAt = json['expires_at'] ??
+    final expiresAt =
+        json['expires_at'] ??
         json['expiresAt'] ??
         json['exp'] ??
         json['reservation_expires_at'] ??
@@ -274,21 +277,25 @@ class LotteryReservation {
         reservation['expiresAt'] ??
         reservation['exp'] ??
         reservation['reservation_expires_at'];
-    final serverTime = json['server_time'] ??
+    final serverTime =
+        json['server_time'] ??
         json['serverTime'] ??
         reservation['server_time'] ??
         reservation['serverTime'];
     final rootRows = _reservationItemRows(json);
-    final itemRows =
-        rootRows.isNotEmpty ? rootRows : _reservationItemRows(reservation);
-    final items = itemRows.map((item) {
-      return LotteryStockItem.fromJson({
-        ...item,
-        if (id.isNotEmpty) 'reservation_id': id,
-        if (expiresAt != null) 'reservation_expires_at': expiresAt,
-        if (serverTime != null) 'server_time': serverTime,
-      });
-    }).toList(growable: false);
+    final itemRows = rootRows.isNotEmpty
+        ? rootRows
+        : _reservationItemRows(reservation);
+    final items = itemRows
+        .map((item) {
+          return LotteryStockItem.fromJson({
+            ...item,
+            if (id.isNotEmpty) 'reservation_id': id,
+            if (expiresAt != null) 'reservation_expires_at': expiresAt,
+            if (serverTime != null) 'server_time': serverTime,
+          });
+        })
+        .toList(growable: false);
     final computedTotal = items.fold<double>(
       0,
       (sum, item) => sum + item.price,
@@ -308,7 +315,8 @@ class LotteryReservation {
         'active',
       ]).toLowerCase(),
       expiresAt: expiresAt,
-      expiresInSeconds: int.tryParse(
+      expiresInSeconds:
+          int.tryParse(
             _firstLotteryText([
               json['expires_in_seconds'],
               json['expiresInSeconds'],
@@ -379,7 +387,8 @@ class LotteryCart {
             asMap(payload['order'])['total'],
         fallback: computedTotal,
       ),
-      itemCount: int.tryParse(
+      itemCount:
+          int.tryParse(
             _firstLotteryText([
               payload['item_count'],
               payload['ticket_count'],
@@ -391,7 +400,8 @@ class LotteryCart {
             ]),
           ) ??
           reservations.fold<int>(0, (sum, row) => sum + row.items.length),
-      serverTime: payload['server_time'] ??
+      serverTime:
+          payload['server_time'] ??
           payload['serverTime'] ??
           asMap(payload['cart_order'])['server_time'] ??
           asMap(payload['cart_order'])['created_at'] ??
@@ -399,8 +409,8 @@ class LotteryCart {
           asMap(payload['order'])['created_at'],
       warnings: (payload['warnings'] is List)
           ? (payload['warnings'] as List)
-              .map((item) => item.toString())
-              .toList()
+                .map((item) => item.toString())
+                .toList()
           : const [],
     );
   }
@@ -411,10 +421,9 @@ class LotteryCart {
   final Object? serverTime;
   final List<String> warnings;
 
-  List<LotteryStockItem> get items =>
-      reservations.expand((reservation) => reservation.items).toList(
-            growable: false,
-          );
+  List<LotteryStockItem> get items => reservations
+      .expand((reservation) => reservation.items)
+      .toList(growable: false);
 
   List<String> get reservationIds => reservations
       .where((reservation) => reservation.status == 'active')
@@ -439,16 +448,17 @@ List<LotteryReservation> _cartReservationsFromPayload(
 }) {
   final directReservations = asMapList(payload['reservations']);
   if (directReservations.isNotEmpty) {
-    return directReservations.map((reservation) {
-      return LotteryReservation.fromJson({
-        if (payload['server_time'] != null)
-          'server_time': payload['server_time'],
-        if (payload['serverTime'] != null) 'serverTime': payload['serverTime'],
-        ...reservation,
-      });
-    }).toList(
-      growable: false,
-    );
+    return directReservations
+        .map((reservation) {
+          return LotteryReservation.fromJson({
+            if (payload['server_time'] != null)
+              'server_time': payload['server_time'],
+            if (payload['serverTime'] != null)
+              'serverTime': payload['serverTime'],
+            ...reservation,
+          });
+        })
+        .toList(growable: false);
   }
 
   for (final key in const [
@@ -503,13 +513,15 @@ List<LotteryReservation> _cartReservationsFromOrder(
 
   final directReservations = asMapList(order['reservations']);
   if (directReservations.isNotEmpty) {
-    return directReservations.map((reservation) {
-      return LotteryReservation.fromJson({
-        if (fallback['server_time'] != null)
-          'server_time': fallback['server_time'],
-        ...reservation,
-      });
-    }).toList(growable: false);
+    return directReservations
+        .map((reservation) {
+          return LotteryReservation.fromJson({
+            if (fallback['server_time'] != null)
+              'server_time': fallback['server_time'],
+            ...reservation,
+          });
+        })
+        .toList(growable: false);
   }
 
   final rows = _reservationItemRows(order);
@@ -525,7 +537,8 @@ List<LotteryReservation> _cartReservationsFromOrder(
     ]),
     fallbackExpiresAt:
         order['expires_at'] ?? order['expiresAt'] ?? order['exp'],
-    fallbackServerTime: order['server_time'] ??
+    fallbackServerTime:
+        order['server_time'] ??
         order['serverTime'] ??
         order['created_at'] ??
         fallback['server_time'] ??
@@ -554,8 +567,9 @@ List<LotteryReservation> _legacyCartRowsToReservations(
       reservation['id'],
       fallbackReservationId,
     ]);
-    final groupKey =
-        reservationId.isEmpty ? 'legacy_row_$index' : reservationId;
+    final groupKey = reservationId.isEmpty
+        ? 'legacy_row_$index'
+        : reservationId;
     final group = grouped.putIfAbsent(
       groupKey,
       () => _LegacyCartReservationGroup(reservationId),
@@ -563,38 +577,43 @@ List<LotteryReservation> _legacyCartRowsToReservations(
     group.rows.add(row);
   }
 
-  return grouped.values.map((group) {
-    final first = group.rows.first;
-    final reservation = asMap(first['reservation']);
-    return LotteryReservation.fromJson({
-      'id': group.reservationId,
-      'game_id': _firstLotteryText([
-        first['game_id'],
-        first['gameId'],
-        reservation['game_id'],
-        fallbackGameId,
-      ]),
-      'status': _firstLotteryText([
-        first['reservation_status'],
-        reservation['status'],
-        'active',
-      ]),
-      'expires_at': first['expires_at'] ??
-          first['expiresAt'] ??
-          first['exp'] ??
-          first['reservation_expires_at'] ??
-          reservation['expires_at'] ??
-          fallbackExpiresAt,
-      'expires_in_seconds': first['expires_in_seconds'] ??
-          first['expiresInSeconds'] ??
-          reservation['expires_in_seconds'],
-      'server_time': first['server_time'] ??
-          first['serverTime'] ??
-          reservation['server_time'] ??
-          fallbackServerTime,
-      'items': group.rows,
-    });
-  }).toList(growable: false);
+  return grouped.values
+      .map((group) {
+        final first = group.rows.first;
+        final reservation = asMap(first['reservation']);
+        return LotteryReservation.fromJson({
+          'id': group.reservationId,
+          'game_id': _firstLotteryText([
+            first['game_id'],
+            first['gameId'],
+            reservation['game_id'],
+            fallbackGameId,
+          ]),
+          'status': _firstLotteryText([
+            first['reservation_status'],
+            reservation['status'],
+            'active',
+          ]),
+          'expires_at':
+              first['expires_at'] ??
+              first['expiresAt'] ??
+              first['exp'] ??
+              first['reservation_expires_at'] ??
+              reservation['expires_at'] ??
+              fallbackExpiresAt,
+          'expires_in_seconds':
+              first['expires_in_seconds'] ??
+              first['expiresInSeconds'] ??
+              reservation['expires_in_seconds'],
+          'server_time':
+              first['server_time'] ??
+              first['serverTime'] ??
+              reservation['server_time'] ??
+              fallbackServerTime,
+          'items': group.rows,
+        });
+      })
+      .toList(growable: false);
 }
 
 bool _looksLikeLegacyCartOrder(Map<String, dynamic> value) {
@@ -684,10 +703,7 @@ Map<String, dynamic> _mergeCheckoutOrderPayload(
   final orderPayment = asMap(order['payment']);
   merged.addAll(order);
   if (wrapperPayment.isNotEmpty || orderPayment.isNotEmpty) {
-    merged['payment'] = {
-      ...wrapperPayment,
-      ...orderPayment,
-    };
+    merged['payment'] = {...wrapperPayment, ...orderPayment};
   }
   return merged;
 }

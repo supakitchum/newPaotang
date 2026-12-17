@@ -20,9 +20,12 @@ import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/register_otp_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/content/presentation/info_pages.dart';
+import '../features/creators/presentation/creators_screen.dart';
+import '../features/dreams/presentation/dreams_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/lottery/presentation/lottery_screens.dart';
 import '../features/news/presentation/news_detail_screen.dart';
+import '../features/news/presentation/lucky_numbers_screen.dart';
 import '../features/news/presentation/news_screen.dart';
 import '../features/notifications/presentation/customer_notifications_screen.dart';
 import '../features/pin/presentation/pin_screen.dart';
@@ -40,6 +43,8 @@ import '../features/purchase_history/presentation/purchase_history_screen.dart';
 import '../features/reward_claims/presentation/reward_claim_detail_screen.dart';
 import '../features/reward_claims/presentation/reward_claims_screen.dart';
 import '../features/results/presentation/result_detail_screen.dart';
+import '../features/results/presentation/draw_statistics_screen.dart';
+import '../features/results/presentation/ticket_check_screen.dart';
 import '../features/results/presentation/result_screen.dart';
 import '../features/results/presentation/waiting_result_screen.dart';
 import '../features/stores/presentation/store_screens.dart';
@@ -417,6 +422,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => ResultScreen(routePath: state.uri.path),
       ),
       GoRoute(
+        path: '/result/check',
+        builder: (context, state) => const TicketCheckScreen(),
+      ),
+      GoRoute(
+        path: '/result/statistics',
+        builder: (context, state) => const DrawStatisticsScreen(),
+      ),
+      GoRoute(
         path: '/result/full',
         builder: (context, state) => ResultDetailScreen(
           gameId:
@@ -437,6 +450,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/waiting-result',
         builder: (context, state) => WaitingResultScreen(
+          broadcastOnly: state.uri.queryParameters['view'] == 'live',
           showSaleClosedNotice: state.uri.queryParameters['sale_closed'] == '1',
           routePath: state.uri.path,
         ),
@@ -508,6 +522,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/news', builder: (context, state) => const NewsScreen()),
+      GoRoute(
+        path: '/creators',
+        builder: (context, state) => const CreatorsScreen(),
+      ),
+      GoRoute(
+        path: '/dreams',
+        builder: (context, state) => const DreamsScreen(),
+      ),
+      GoRoute(
+        path: '/lucky-numbers',
+        builder: (context, state) => const LuckyNumbersScreen(),
+      ),
       GoRoute(
         path: '/stores',
         builder: (context, state) => const StoresScreen(),
@@ -586,6 +612,17 @@ String? customerRedirectPath({
   );
   if (disabledFeatureRedirect != null) {
     return disabledFeatureRedirect;
+  }
+  if (path == '/login' && guestRedirectPath != null) {
+    final target =
+        Uri.tryParse(safeCustomerRedirect(guestRedirectPath))?.path ?? '';
+    if ((target == '/buy' ||
+            target.startsWith('/buy/') ||
+            target == '/search' ||
+            target.startsWith('/stores')) &&
+        !mobileCustomerRouteAllowed(bootstrap, target)) {
+      return '/';
+    }
   }
   if (isSecurityLocked && path != '/security-lock') {
     return '/security-lock';

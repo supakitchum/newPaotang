@@ -214,6 +214,19 @@ class TenantConfigurationService
         $errors = $this->tenantTamperErrors($tenantId, $payload);
         $updates = $this->settingsUpdates($payload);
 
+        if (array_key_exists('features', $payload)) {
+            if (! is_array($payload['features'])) {
+                $errors['features'][] = 'The features field must be an object of boolean values.';
+            } else {
+                foreach ($payload['features'] as $key => $enabled) {
+                    if (! array_key_exists($key, CustomerCommerceAvailability::DEFAULTS) || ! is_bool($enabled)) {
+                        $errors['features'][] = 'Only customer_wallet and lottery_sales may be set, and each must be true or false.';
+                        break;
+                    }
+                }
+            }
+        }
+
         if (array_key_exists('site_name', $updates) && trim((string) $updates['site_name']) === '') {
             $errors['site_name'][] = 'The site_name field must be a non-empty string.';
         }
@@ -335,11 +348,28 @@ class TenantConfigurationService
 
             $settings = $this->ensureSettings($tenant);
             $updates = $this->settingsUpdates($payload);
+            $features = $payload['features'] ?? [];
+            $now = now();
 
-            if ($updates !== []) {
+            if ($features !== []) {
+                $rows = [];
+                foreach ($features as $key => $enabled) {
+                    $rows[] = [
+                        'id' => $this->stableId('pff', $tenantId.':'.$key),
+                        'tenant_id' => $tenantId,
+                        'feature_key' => $key,
+                        'enabled' => $enabled,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+                PartnerTenantFeatureFlag::query()->upsert($rows, ['tenant_id', 'feature_key'], ['enabled', 'updated_at']);
+            }
+
+            if ($updates !== [] || $features !== []) {
                 $updates = $this->serializeSettingsUpdates($updates);
                 $updates['config_version'] = ((int) $settings->config_version) + 1;
-                $updates['updated_at'] = now();
+                $updates['updated_at'] = $now;
 
                 PartnerTenantSetting::query()->where('tenant_id', $tenantId)->update($updates);
             }
@@ -417,7 +447,7 @@ class TenantConfigurationService
             'live' => $this->livePayload($settings),
             'legal' => $this->legalPayload($settings),
             'line' => $this->linePayload((string) $record->tenant_id),
-            'payment' => $this->paymentPayload((string) $record->tenant_id),
+            'payment' => $this->paymentPayload((string) $record->tenant_id, $features[CustomerCommerceAvailability::WALLET]),
             'timestamps' => [
                 'config_version' => max((int) $settings->config_version, (int) $theme->config_version),
                 'updated_at' => max((string) $settings->updated_at, (string) $theme->updated_at),
@@ -458,6 +488,10 @@ class TenantConfigurationService
             'created_at' => $settings->created_at,
             'updated_at' => $settings->updated_at,
             'site' => $this->sitePayload($settings),
+            'features' => array_intersect_key(
+                $this->featuresForTenant((string) $tenant->id),
+                CustomerCommerceAvailability::DEFAULTS,
+            ),
             'seo' => $this->seoPayload($settings, $host),
             'maintenance' => $this->maintenance->stateForTenant((string) $tenant->id, (string) $tenant->status),
             'api' => $this->apiPayload($settings),
@@ -518,12 +552,14 @@ class TenantConfigurationService
     /**
      * @return array<string, mixed>
      */
-    private function paymentPayload(string $tenantId): array
+    private function paymentPayload(string $tenantId, bool $walletEnabled): array
     {
+        $checkoutMethods = $walletEnabled ? ['wallet'] : [];
+
         if (! Schema::hasTable('tenant_payment_settings')) {
             return TenantPaymentMethods::customerPayload(null) + [
-                'checkout_payment_methods' => ['wallet'],
-                'checkout_payment_method' => 'wallet',
+                'checkout_payment_methods' => $checkoutMethods,
+                'checkout_payment_method' => $checkoutMethods[0] ?? null,
             ];
         }
 
@@ -540,14 +576,13 @@ class TenantConfigurationService
             return [
                 'methods' => array_values($disabled),
                 'enabled_methods' => [],
-                'checkout_payment_methods' => ['wallet'],
-                'checkout_payment_method' => 'wallet',
+                'checkout_payment_methods' => $checkoutMethods,
+                'checkout_payment_method' => $checkoutMethods[0] ?? null,
             ];
         }
 
         $config = is_array($settings?->config_json) ? $settings->config_json : [];
         $payload = TenantPaymentMethods::customerPayload($config);
-        $checkoutMethods = ['wallet'];
         $external = ExternalCheckoutPayment::resolve(
             (bool) ($settings?->allow_external_payment ?? false),
             $config,
@@ -565,7 +600,7 @@ class TenantConfigurationService
         $checkout = is_array($config['checkout'] ?? null) ? $config['checkout'] : [];
         $defaultMethod = trim((string) ($checkout['default_method'] ?? $checkout['defaultMethod'] ?? 'wallet'));
         if (! in_array($defaultMethod, $checkoutMethods, true)) {
-            $defaultMethod = 'wallet';
+            $defaultMethod = $checkoutMethods[0] ?? null;
         }
 
         return $payload + [
@@ -1223,7 +1258,7 @@ class TenantConfigurationService
             'custom_theme' => true,
             'custom_domain' => false,
             'passkey_login' => (bool) config('passkeys.customer.enabled_default', true),
-        ];
+        ] + CustomerCommerceAvailability::DEFAULTS;
 
         $rows = PartnerTenantFeatureFlag::query()->forTenant($tenantId)->get(['feature_key', 'enabled']);
 

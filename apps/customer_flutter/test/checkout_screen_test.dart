@@ -33,6 +33,49 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 void main() {
+  for (final externalEnabled in [false, true]) {
+    testWidgets('wallet disabled with external payment = $externalEnabled', (
+      tester,
+    ) async {
+      final wallet = _CountingWalletRepository();
+      final bootstrap = MobileBootstrap.fromJson({
+        'features': {'customer_wallet': false},
+        'payment': {
+          'checkout_payment_methods': [if (externalEnabled) 'external_payment'],
+        },
+      });
+      final router = await _pumpCheckoutPaymentTest(
+        tester,
+        lottery: _CheckoutLotteryRepository(),
+        walletRepository: wallet,
+        bootstrap: bootstrap,
+      );
+      addTearDown(router.dispose);
+
+      expect(wallet.summaryCalls, 0);
+      expect(
+        find.byKey(const ValueKey('checkout-payment-method-option-wallet')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('checkout-payment-method-option-affiliate_wallet'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('checkout-payment-method-option-external_payment'),
+        ),
+        externalEnabled ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('ขณะนี้ร้านค้ายังไม่มีช่องทางชำระเงินที่เปิดใช้งาน'),
+        externalEnabled ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   testWidgets('checkout loading state uses Nuxt preparing copy', (
     tester,
   ) async {
@@ -3075,6 +3118,7 @@ Future<GoRouter> _pumpCheckoutPaymentTest(
   required _CheckoutLotteryRepository lottery,
   WalletRepository? walletRepository,
   AffiliateReferralService? affiliateReferralService,
+  MobileBootstrap? bootstrap,
 }) async {
   final router = GoRouter(
     initialLocation: '/checkout',
@@ -3117,7 +3161,9 @@ Future<GoRouter> _pumpCheckoutPaymentTest(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        mobileBootstrapProvider.overrideWith((_) async => _mobileBootstrap()),
+        mobileBootstrapProvider.overrideWith(
+          (_) async => bootstrap ?? _mobileBootstrap(),
+        ),
         lotteryRepositoryProvider.overrideWithValue(lottery),
         walletRepositoryProvider.overrideWithValue(
           walletRepository ?? _WalletRepository(balance: 240),

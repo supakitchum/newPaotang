@@ -16,6 +16,60 @@ class TenantAnnouncementTest extends TestCase
     use PartnerStoreFixtures;
     use RefreshDatabase;
 
+    public function test_public_number_mentions_are_filtered_and_replaced_with_each_edit(): void
+    {
+        $this->seedDefaultRbac();
+        $this->insertActivePartnerTenantWithDomain('par_numbers', 'ten_numbers', 'numbers.example.test');
+        $this->insertActivePartnerTenantWithDomain('par_numbers_other', 'ten_numbers_other', 'other-numbers.example.test');
+        $admin = $this->createTenantSession('ten_numbers', 'par_numbers', ['announcement.view', 'announcement.manage']);
+        $headers = ['X-Admin-Scope' => 'tenant', 'X-Tenant-Id' => 'ten_numbers'];
+        $endpoint = '/api/v1/admin/tenant/announcements';
+        $public = 'http://numbers.example.test/api/v1/public/news';
+
+        $created = $this->withToken($admin['access_token'])->postJson($endpoint, [
+            'title' => 'Numbers from a creator',
+            'slug' => 'numbers-from-a-creator',
+            'status' => 'active',
+            'metadata' => [
+                'unrelated' => 'keep me',
+                'number_mentions' => ['source' => 'creator', 'source_name' => 'Example creator', 'numbers' => ['07', '064']],
+            ],
+        ], $headers + ['Idempotency-Key' => 'number-mentions-create'])->assertCreated();
+
+        $this->withToken($admin['access_token'])->postJson($endpoint, [
+            'title' => 'Scheduled numbers',
+            'status' => 'active',
+            'display_start_at' => now()->addDay()->toISOString(),
+            'metadata' => ['number_mentions' => ['source' => 'creator', 'numbers' => ['24']]],
+        ], $headers + ['Idempotency-Key' => 'number-mentions-scheduled'])->assertCreated();
+
+        $this->getJson($public.'?number_source=creator')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.metadata.number_mentions.numbers', ['07', '064']);
+        $this->getJson($public.'?number_source=news')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('http://other-numbers.example.test/api/v1/public/news?number_source=creator')
+            ->assertOk()->assertJsonCount(0, 'data');
+
+        $editPath = $endpoint.'/'.$created->json('id');
+        $this->withToken($admin['access_token'])->patchJson($editPath, [
+            'metadata' => ['number_mentions' => ['source' => 'news', 'numbers' => ['08']]],
+        ], $headers + ['Idempotency-Key' => 'number-mentions-replace'])->assertOk()
+            ->assertJsonPath('metadata.unrelated', 'keep me')
+            ->assertJsonPath('metadata.number_mentions.numbers', ['08']);
+        $this->getJson($public.'?number_source=creator')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($public.'?number_source=news')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.url', '/news/numbers-from-a-creator');
+
+        $this->withToken($admin['access_token'])->patchJson($editPath, [
+            'metadata' => ['number_mentions' => ['source' => 'news', 'numbers' => [9, 'abcd']]],
+        ], $headers + ['Idempotency-Key' => 'number-mentions-invalid'])->assertUnprocessable();
+
+        $this->withToken($admin['access_token'])->patchJson($editPath, [
+            'metadata' => ['number_mentions' => null],
+        ], $headers + ['Idempotency-Key' => 'number-mentions-clear'])->assertOk();
+        $this->getJson($public.'?number_source=news')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($public)->assertOk()->assertJsonCount(1, 'data');
+    }
+
     public function test_tenant_admin_manages_announcements_and_public_reads_active_scheduled_news(): void
     {
         $this->seedDefaultRbac();

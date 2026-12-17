@@ -371,6 +371,61 @@ void main() {
   });
 
   test(
+    'store switches leave results, owned tickets, and pending orders open',
+    () {
+      final bootstrap = MobileBootstrap.fromJson({
+        'mobile': {
+          'feature_flags': {'customer_wallet': false, 'lottery_sales': false},
+        },
+      });
+      for (final path in [
+        '/my-wallet',
+        '/topup/history',
+        '/buy',
+        '/buy/search',
+        '/search',
+        '/stores/lotteries',
+        '/cart',
+        '/checkout',
+      ]) {
+        expect(
+          mobileCustomerRouteAllowed(bootstrap, path),
+          isFalse,
+          reason: path,
+        );
+      }
+      for (final target in [
+        '/search?number=011781',
+        '/buy/search?d6=0',
+        '/stores/lotteries',
+      ]) {
+        expect(
+          customerRedirectPath(
+            path: '/login',
+            guestRedirectPath: target,
+            bootstrap: bootstrap,
+            isAuthenticated: false,
+            pinRequired: false,
+            isSecurityLocked: false,
+          ),
+          '/',
+        );
+      }
+      for (final path in [
+        '/result',
+        '/tickets',
+        '/checkout/pending?order_id=ord_existing',
+      ]) {
+        expect(
+          mobileCustomerRouteAllowed(bootstrap, path),
+          isTrue,
+          reason: path,
+        );
+      }
+    },
+  );
+
+  test(
     'Help Center access does not depend on agent availability feature flag',
     () {
       final bootstrap = MobileBootstrap.fromJson({

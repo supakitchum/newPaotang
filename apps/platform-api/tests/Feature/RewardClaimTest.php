@@ -114,6 +114,29 @@ class RewardClaimTest extends TestCase
         $this->assertStringContainsString('006123456789', (string) $bankClaim->bank_account_json);
     }
 
+    public function test_wallet_switch_pauses_automatic_wallet_claims_and_preserves_claimability(): void
+    {
+        $world = $this->prepareRewardWorld('par_auto_off', 'ten_auto_off', 'auto-off.m7.test', 'gam_auto_off', '0807201300', 791301);
+        DB::table('customers')->where('id', $world['auth']['user']['id'])->update([
+            'auto_reward_claim_enabled' => true,
+            'auto_reward_claim_payout_method' => 'wallet_credit',
+        ]);
+        DB::table('partner_tenant_feature_flags')->insert([
+            'id' => 'pff_auto_off',
+            'tenant_id' => $world['tenant_id'],
+            'feature_key' => 'customer_wallet',
+            'enabled' => false,
+        ]);
+
+        $this->publishReward($world, keySuffix: 'auto-wallet-off');
+
+        $this->assertDatabaseMissing('reward_claims', ['ticket_id' => $world['ticket_id']]);
+        $this->withToken($world['auth']['token'])
+            ->getJson('http://'.$world['host'].'/api/v1/customer/tickets/'.$world['ticket_id'].'/reward-status')
+            ->assertOk()
+            ->assertJsonPath('claimable', true);
+    }
+
     public function test_RewardClaim_customer_status_claim_and_tenant_approve_pay_are_scoped_idempotent_and_ledger_based(): void
     {
         $world = $this->prepareRewardWorld('par_reward_claim', 'ten_reward_claim', 'reward-claim.m7.test', 'gam_reward_claim', '0807200000', 790201);

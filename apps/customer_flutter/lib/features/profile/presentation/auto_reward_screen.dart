@@ -6,6 +6,7 @@ import '../../../core/auth/auth_error_message.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_back_navigation.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
+import '../../../core/tenant/mobile_runtime_policy.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/utils/customer_operational_error.dart';
 import '../../../shared/widgets/app_shell.dart';
@@ -39,7 +40,10 @@ class AutoRewardScreen extends ConsumerStatefulWidget {
 
 class _AutoRewardScreenState extends ConsumerState<AutoRewardScreen> {
   bool _showIntro = true;
-  String _payoutType = 'wallet';
+  String _selectedPayoutType = 'wallet';
+  String get _payoutType => ref.read(customerWalletEnabledProvider)
+      ? _selectedPayoutType
+      : 'bank_transfer';
   String _hydratedProfileId = '';
   String _noticeMessage = '';
   bool _noticeIsError = true;
@@ -48,6 +52,7 @@ class _AutoRewardScreenState extends ConsumerState<AutoRewardScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final walletEnabled = ref.watch(customerWalletEnabledProvider);
     final profile = ref.watch(customerProfileSettingsProvider);
     ref.listen<AsyncValue<CustomerProfileSettings>>(
       customerProfileSettingsProvider,
@@ -84,6 +89,7 @@ class _AutoRewardScreenState extends ConsumerState<AutoRewardScreen> {
                 profile: data,
                 reviewerName: reviewerName,
                 payoutType: _payoutType,
+                walletEnabled: walletEnabled,
                 noticeMessage: _noticeMessage,
                 noticeIsError: _noticeIsError,
                 saving: _saving,
@@ -104,7 +110,7 @@ class _AutoRewardScreenState extends ConsumerState<AutoRewardScreen> {
   void _hydrate(CustomerProfileSettings profile) {
     if (_hydratedProfileId == profile.id) return;
     _hydratedProfileId = profile.id;
-    _payoutType = profile.autoReward.isBankTransfer
+    _selectedPayoutType = profile.autoReward.isBankTransfer
         ? 'bank_transfer'
         : 'wallet';
     _showIntro = !profile.autoReward.enabled;
@@ -112,7 +118,7 @@ class _AutoRewardScreenState extends ConsumerState<AutoRewardScreen> {
 
   void _selectPayoutType(String type, CustomerProfileSettings profile) {
     setState(() {
-      _payoutType = type;
+      _selectedPayoutType = type;
       if (type == 'bank_transfer' && !profile.bankAccount.isComplete) {
         _noticeMessage = context.l10n.profileAutoRewardSaveBankFirst;
         _noticeIsError = true;
@@ -697,6 +703,7 @@ class _AutoRewardSelect extends StatelessWidget {
     required this.profile,
     required this.reviewerName,
     required this.payoutType,
+    required this.walletEnabled,
     required this.noticeMessage,
     required this.noticeIsError,
     required this.saving,
@@ -708,6 +715,7 @@ class _AutoRewardSelect extends StatelessWidget {
   final CustomerProfileSettings profile;
   final String reviewerName;
   final String payoutType;
+  final bool walletEnabled;
   final String noticeMessage;
   final bool noticeIsError;
   final bool saving;
@@ -801,21 +809,23 @@ class _AutoRewardSelect extends StatelessWidget {
                               ),
                               const SizedBox(height: 16),
                             ],
-                            _PayoutOption(
-                              selected: payoutType == 'wallet',
-                              icon: Icons.account_balance_wallet_outlined,
-                              title: l10n.profileAutoRewardWalletTitleFor(
-                                profile.walletName,
+                            if (walletEnabled) ...[
+                              _PayoutOption(
+                                selected: payoutType == 'wallet',
+                                icon: Icons.account_balance_wallet_outlined,
+                                title: l10n.profileAutoRewardWalletTitleFor(
+                                  profile.walletName,
+                                ),
+                                subtitle: maskWalletId(profile.walletId),
+                                helper: l10n.profileAutoRewardWalletSubtitleFor(
+                                  profile.walletName,
+                                ),
+                                onTap: saving
+                                    ? null
+                                    : () => onChanged('wallet', profile),
                               ),
-                              subtitle: maskWalletId(profile.walletId),
-                              helper: l10n.profileAutoRewardWalletSubtitleFor(
-                                profile.walletName,
-                              ),
-                              onTap: saving
-                                  ? null
-                                  : () => onChanged('wallet', profile),
-                            ),
-                            const SizedBox(height: 16),
+                              const SizedBox(height: 16),
+                            ],
                             _PayoutOption(
                               selected: payoutType == 'bank_transfer',
                               icon: Icons.account_balance_outlined,

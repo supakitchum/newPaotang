@@ -2,6 +2,7 @@
 
 namespace App\Modules\PublicSite\Http\Controllers;
 
+use App\Modules\AdminOperations\Services\TenantAnnouncementService;
 use App\Modules\PublicSite\Services\PublicContentService;
 use App\Shared\Auth\ApiErrorResponse;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +22,12 @@ class PublicContentController extends Controller
 
     public function news(Request $request): JsonResponse
     {
-        return $this->result($request, $this->content->news($request));
+        $source = $request->query('number_source');
+        if ($source !== null && ! in_array($source, TenantAnnouncementService::NUMBER_SOURCES, true)) {
+            return ApiErrorResponse::validationFailed($request, ['number_source' => ['Choose creator or news.']]);
+        }
+
+        return $this->result($request, $this->content->news($request, $source));
     }
 
     public function newsModal(Request $request): JsonResponse

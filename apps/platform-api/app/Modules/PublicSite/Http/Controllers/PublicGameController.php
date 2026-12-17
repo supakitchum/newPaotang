@@ -4,6 +4,7 @@ namespace App\Modules\PublicSite\Http\Controllers;
 
 use App\Shared\Auth\ApiErrorResponse;
 use App\Modules\PartnerStore\Services\PartnerStoreService;
+use App\Modules\PublicSite\Services\DrawBroadcastService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -27,6 +28,17 @@ class PublicGameController extends Controller
         return $game === null
             ? ApiErrorResponse::notFound($request)
             : response()->json($game);
+    }
+
+    public function broadcasts(Request $request, DrawBroadcastService $broadcasts): JsonResponse
+    {
+        $tenant = $this->tenantContext($request);
+
+        if ($tenant instanceof JsonResponse) {
+            return $tenant;
+        }
+
+        return response()->json($broadcasts->broadcasts())->header('Cache-Control', 'no-store');
     }
 
     /**

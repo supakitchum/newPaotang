@@ -2417,7 +2417,12 @@ class _ActivityClaimSheet extends ConsumerStatefulWidget {
 }
 
 class _ActivityClaimSheetState extends ConsumerState<_ActivityClaimSheet> {
-  ActivityClaimPayoutMethod _method = ActivityClaimPayoutMethod.walletCredit;
+  ActivityClaimPayoutMethod _selectedMethod =
+      ActivityClaimPayoutMethod.walletCredit;
+  ActivityClaimPayoutMethod get _method =>
+      ref.read(customerWalletEnabledProvider)
+      ? _selectedMethod
+      : ActivityClaimPayoutMethod.bankTransfer;
   bool _pinStep = false;
   bool _submitting = false;
   String _pin = '';
@@ -2488,6 +2493,9 @@ class _ActivityClaimSheetState extends ConsumerState<_ActivityClaimSheet> {
                           )
                         : _ClaimSelectPanel(
                             award: widget.award,
+                            walletEnabled: ref.watch(
+                              customerWalletEnabledProvider,
+                            ),
                             method: _method,
                             bankAccount: settings.bankAccount,
                             walletId: settings.walletId,
@@ -2498,7 +2506,7 @@ class _ActivityClaimSheetState extends ConsumerState<_ActivityClaimSheet> {
                             submitting: _submitting,
                             onCancel: () => Navigator.of(context).pop(),
                             onMethodChanged: (method) => setState(() {
-                              _method = method;
+                              _selectedMethod = method;
                               _error = '';
                             }),
                             onContinue: () =>
@@ -2565,6 +2573,14 @@ class _ActivityClaimSheetState extends ConsumerState<_ActivityClaimSheet> {
     RewardBankAccount bankAccount, {
     String pinAssertionToken = '',
   }) async {
+    if (_method == ActivityClaimPayoutMethod.bankTransfer &&
+        !bankAccount.isComplete) {
+      setState(() {
+        _pinStep = false;
+        _error = context.l10n.activityClaimBankRequired;
+      });
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final claim = await ref
@@ -2787,6 +2803,7 @@ class _ClaimProfileErrorPanel extends StatelessWidget {
 class _ClaimSelectPanel extends StatelessWidget {
   const _ClaimSelectPanel({
     required this.award,
+    required this.walletEnabled,
     required this.method,
     required this.bankAccount,
     required this.walletId,
@@ -2801,6 +2818,7 @@ class _ClaimSelectPanel extends StatelessWidget {
   });
 
   final ActivityAwardItem award;
+  final bool walletEnabled;
   final ActivityClaimPayoutMethod method;
   final RewardBankAccount bankAccount;
   final String walletId;
@@ -2903,15 +2921,21 @@ class _ClaimSelectPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          _PayoutOptionTile(
-            method: ActivityClaimPayoutMethod.walletCredit,
-            selected: method == ActivityClaimPayoutMethod.walletCredit,
-            title: _activityClaimWalletOptionTitle(l10n, walletId, walletName),
-            subtitle: l10n.activityClaimWalletSubtitle(reviewerName),
-            icon: Icons.account_balance_wallet,
-            onTap: onMethodChanged,
-          ),
-          const SizedBox(height: 6),
+          if (walletEnabled) ...[
+            _PayoutOptionTile(
+              method: ActivityClaimPayoutMethod.walletCredit,
+              selected: method == ActivityClaimPayoutMethod.walletCredit,
+              title: _activityClaimWalletOptionTitle(
+                l10n,
+                walletId,
+                walletName,
+              ),
+              subtitle: l10n.activityClaimWalletSubtitle(reviewerName),
+              icon: Icons.account_balance_wallet,
+              onTap: onMethodChanged,
+            ),
+            const SizedBox(height: 6),
+          ],
           _PayoutOptionTile(
             method: ActivityClaimPayoutMethod.bankTransfer,
             selected: method == ActivityClaimPayoutMethod.bankTransfer,

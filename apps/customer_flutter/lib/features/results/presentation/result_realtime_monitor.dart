@@ -7,6 +7,7 @@ import '../../../core/realtime/customer_realtime_client.dart';
 import '../../../core/realtime/customer_realtime_monitor.dart';
 import '../../../core/realtime/customer_realtime_protocol.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
+import '../data/draw_broadcast_repository.dart';
 import '../data/result_repository.dart';
 
 final resultRealtimeEnabledProvider = Provider<bool>((_) => true);
@@ -102,8 +103,9 @@ class _ResultRealtimeMonitorState extends ConsumerState<ResultRealtimeMonitor> {
     if (!mounted) return;
     _subscriptionTracker.updateChannels(channels);
     _signature = signature;
-    final client =
-        ref.read(customerRealtimeClientFactoryProvider)(bootstrap.realtime);
+    final client = ref.read(customerRealtimeClientFactoryProvider)(
+      bootstrap.realtime,
+    );
     _client = client;
     _events = client.events.listen(_handleEvent);
     await client.connect(channels);
@@ -157,7 +159,9 @@ class _ResultRealtimeMonitorState extends ConsumerState<ResultRealtimeMonitor> {
   }
 
   void _refreshResults(String gameId) {
+    ref.invalidate(drawBroadcastProvider);
     ref.invalidate(currentResultProvider);
+    ref.invalidate(publishedDrawsProvider);
     ref.invalidate(legacyResultProvider);
     ref.invalidate(resultDetailProvider(null));
     ref.invalidate(publishedResultDetailProvider(null));

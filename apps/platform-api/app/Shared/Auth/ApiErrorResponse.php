@@ -99,6 +99,16 @@ class ApiErrorResponse
         return self::make($request, 409, 'reservation_expired', 'The reservation has expired.');
     }
 
+    public static function customerWalletDisabled(Request $request): JsonResponse
+    {
+        return self::make($request, 409, 'customer_wallet_disabled', 'ขณะนี้ปิดระบบกระเป๋าเงิน');
+    }
+
+    public static function lotterySalesDisabled(Request $request): JsonResponse
+    {
+        return self::make($request, 409, 'lottery_sales_disabled', 'ขณะนี้ปิดระบบขายสลาก');
+    }
+
     public static function walletInsufficientBalance(Request $request): JsonResponse
     {
         return self::make($request, 409, 'wallet_insufficient_balance', 'The wallet balance is insufficient.');

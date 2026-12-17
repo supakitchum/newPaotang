@@ -2,6 +2,7 @@
 
 namespace App\Modules\PartnerStore\Services;
 
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Jobs\ProcessVirtualStockProfileGenerationJob;
 use App\Models\Game;
 use App\Models\LocalStockItem;
@@ -925,6 +926,10 @@ class VirtualStockService
         }
 
         return DB::transaction(function () use ($tenantId, $partnerId, $customer, $request, $itemIds, $normalizedPayload, $payloadHash, $idempotencyKey): array {
+            if (! CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::LOTTERY_SALES)) {
+                return ['error' => 'lottery_sales_disabled'];
+            }
+
             $gameId = $normalizedPayload['game_id'];
             $profile = $this->activeProfile($gameId);
 

@@ -6,6 +6,7 @@ use App\Shared\Auth\ApiErrorResponse;
 use App\Shared\Auth\CustomerSessionContext;
 use App\Modules\Auth\Services\CustomerAuthService;
 use App\Modules\Commerce\Services\CommerceService;
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Shared\Http\RequestHeaderValidator;
 use App\Modules\PartnerStore\Services\PartnerStoreService;
 use App\Modules\Commerce\Http\Requests\CommerceRequestValidator;
@@ -62,7 +63,7 @@ class CustomerCommerceController extends Controller
 
     public function wallet(Request $request): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request);
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -73,7 +74,7 @@ class CustomerCommerceController extends Controller
 
     public function walletLedger(Request $request): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read');
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read', requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -143,7 +144,7 @@ class CustomerCommerceController extends Controller
 
     public function topups(Request $request): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read');
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read', requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -154,7 +155,7 @@ class CustomerCommerceController extends Controller
 
     public function createTopup(Request $request): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'payment_write');
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'payment_write', requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -179,7 +180,7 @@ class CustomerCommerceController extends Controller
 
     public function createCreditTopup(Request $request): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'payment_write');
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'payment_write', requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -204,7 +205,7 @@ class CustomerCommerceController extends Controller
 
     public function topup(Request $request, string $topup_id): JsonResponse
     {
-        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read');
+        [$tenant, $customer, $error] = $this->tenantCustomer($request, 'customer_read', requireWallet: true);
 
         if ($error instanceof JsonResponse) {
             return $error;
@@ -254,7 +255,7 @@ class CustomerCommerceController extends Controller
     /**
      * @return array{0: array<string, mixed>, 1: CustomerSessionContext, 2: JsonResponse|null}
      */
-    private function tenantCustomer(Request $request, bool|string $blockMaintenance = true): array
+    private function tenantCustomer(Request $request, bool|string $blockMaintenance = true, bool $requireWallet = false): array
     {
         $result = $this->partnerStore->tenantContextForRequest($request, $blockMaintenance);
 
@@ -270,6 +271,10 @@ class CustomerCommerceController extends Controller
 
         if ($customer->tenantId() !== $result['context']['tenant_id']) {
             return [[], $customer, ApiErrorResponse::permissionDenied($request)];
+        }
+
+        if ($requireWallet && ! CustomerCommerceAvailability::enabled($customer->tenantId(), CustomerCommerceAvailability::WALLET)) {
+            return [[], $customer, $this->writeResult($request, ['error' => 'customer_wallet_disabled'])];
         }
 
         return [$result['context'], $customer, null];
@@ -288,6 +293,8 @@ class CustomerCommerceController extends Controller
             'reservation_unavailable' => ApiErrorResponse::reservationUnavailable($request),
             'reservation_expired' => ApiErrorResponse::reservationExpired($request),
             'wallet_insufficient_balance' => ApiErrorResponse::walletInsufficientBalance($request),
+            'customer_wallet_disabled' => ApiErrorResponse::customerWalletDisabled($request),
+            'lottery_sales_disabled' => ApiErrorResponse::lotterySalesDisabled($request),
             'affiliate_wallet_unavailable' => ApiErrorResponse::make($request, 409, 'affiliate_wallet_unavailable', 'An active affiliate wallet is required for this payment method.'),
             'affiliate_wallet_insufficient_balance' => ApiErrorResponse::make($request, 409, 'affiliate_wallet_insufficient_balance', 'The affiliate wallet balance is insufficient.'),
             'not_found' => ApiErrorResponse::notFound($request),

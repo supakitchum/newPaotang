@@ -1,11 +1,44 @@
 import 'package:customer_flutter/core/auth/auth_token_store.dart';
 import 'package:customer_flutter/core/config/app_config.dart';
 import 'package:customer_flutter/core/network/api_client.dart';
+import 'package:customer_flutter/features/news/data/news_models.dart';
 import 'package:customer_flutter/features/news/data/news_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'number mentions filter the news feed and preserve leading zeros',
+    () async {
+      final api = _NewsApiClient([
+        {
+          'data': [
+            {
+              'id': 'number-post',
+              'title': 'Story with numbers',
+              'slug': 'number-post',
+              'metadata': {
+                'number_mentions': {
+                  'source': 'creator',
+                  'source_name': 'Example',
+                  'numbers': ['07', '064', '07', 'invalid'],
+                },
+              },
+            },
+          ],
+        },
+      ]);
+      final page = await NewsRepository(
+        api,
+        (value) => value,
+      ).listPage(numberSource: NumberMentionSource.creator);
+
+      expect(api.queries.single['number_source'], 'creator');
+      expect(page.items.single.numberMention?.sourceName, 'Example');
+      expect(page.items.single.numberMention?.numbers, ['07', '064']);
+    },
+  );
+
   test('listAll loads every public news page by cursor', () async {
     final api = _NewsApiClient([
       {
@@ -17,10 +50,7 @@ void main() {
             'image_thumb_url': '/storage/news/thumb-1.webp',
           },
         ],
-        'meta': {
-          'next_cursor': 'cursor_2',
-          'has_more': true,
-        },
+        'meta': {'next_cursor': 'cursor_2', 'has_more': true},
       },
       {
         'data': [
@@ -31,10 +61,7 @@ void main() {
             'image_thumb_url': '/storage/news/thumb-2.webp',
           },
         ],
-        'meta': {
-          'next_cursor': null,
-          'has_more': false,
-        },
+        'meta': {'next_cursor': null, 'has_more': false},
       },
     ]);
     final repository = NewsRepository(
@@ -71,17 +98,12 @@ void main() {
                       'thumbnailUrl': '/storage/news/wrapped-media.webp',
                       'fullImageUrl': '/storage/news/wrapped-full.webp',
                     },
-                    'target': {
-                      'href': '/news/production-news?source=bo',
-                    },
+                    'target': {'href': '/news/production-news?source=bo'},
                     'displayStartAt': '2026-07-01T09:30:00+07:00',
                   },
                 },
               ],
-              'pagination': {
-                'nextCursor': 'cursor_next',
-                'hasMore': 'true',
-              },
+              'pagination': {'nextCursor': 'cursor_next', 'hasMore': 'true'},
             },
           },
         },
@@ -150,10 +172,7 @@ void main() {
     );
     expect(detail.displayEndAt, '2026-07-05T09:30:00+07:00');
     expect(modal?.id, 'modal_wrapped');
-    expect(
-      modal?.coverUrl,
-      'https://cdn.example.com/storage/news/modal.webp',
-    );
+    expect(modal?.coverUrl, 'https://cdn.example.com/storage/news/modal.webp');
     expect(api.paths, [
       '/public/news',
       '/public/news/%E0%B8%82%E0%B9%88%E0%B8%B2%E0%B8%A7%20detail',
@@ -164,14 +183,14 @@ void main() {
 
 class _NewsApiClient extends ApiClient {
   _NewsApiClient(this._responses)
-      : super(
-          const AppConfig(
-            apiBaseUrl: 'https://partner.example.test/api/v1',
-            defaultLocale: 'th-TH',
-          ),
-          AuthTokenStore(),
-          localeTag: 'th-TH',
-        );
+    : super(
+        const AppConfig(
+          apiBaseUrl: 'https://partner.example.test/api/v1',
+          defaultLocale: 'th-TH',
+        ),
+        AuthTokenStore(),
+        localeTag: 'th-TH',
+      );
 
   final List<Map<String, dynamic>> _responses;
   final paths = <String>[];

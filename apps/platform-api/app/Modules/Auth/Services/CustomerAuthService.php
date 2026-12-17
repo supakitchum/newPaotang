@@ -11,6 +11,7 @@ use App\Models\Wallet;
 use App\Modules\Auth\Events\CustomerSessionReplaced;
 use App\Modules\CustomerNotifications\Services\CustomerNotificationDomainEventService;
 use App\Modules\SmsOtp\Services\SmsOtpService;
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Shared\Auth\CustomerSessionContext;
 use App\Shared\Auth\CustomerSuspensionService;
 use App\Shared\Idempotency\IdempotencyService;
@@ -578,6 +579,11 @@ class CustomerAuthService
         }
 
         return DB::transaction(function () use ($context, $normalized, $idempotencyKey): array {
+            if (($normalized['auto_reward_claim_payout_method'] ?? null) === 'wallet_credit'
+                && ! CustomerCommerceAvailability::enabled($context->tenantId(), CustomerCommerceAvailability::WALLET)) {
+                return ['error' => 'customer_wallet_disabled'];
+            }
+
             $updates = $normalized + ['updated_at' => now()];
 
             Customer::query()
@@ -1463,13 +1469,18 @@ class CustomerAuthService
         }
 
         $hasPin = $this->customerHasPin($customer);
-        $wallet = Wallet::query()
-            ->where('tenant_id', (string) $customer->tenant_id)
-            ->where('customer_id', (string) $customer->id)
-            ->orderByRaw("CASE WHEN type = 'primary' THEN 0 ELSE 1 END")
-            ->orderBy('created_at')
-            ->first();
+        $tenantId = (string) $customer->tenant_id;
+        $walletEnabled = CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::WALLET);
+        $wallet = $walletEnabled
+            ? Wallet::query()
+                ->where('tenant_id', $tenantId)
+                ->where('customer_id', (string) $customer->id)
+                ->orderByRaw("CASE WHEN type = 'primary' THEN 0 ELSE 1 END")
+                ->orderBy('created_at')
+                ->first()
+            : null;
         $walletResource = $this->customerProfileWalletResource($wallet);
+        $payoutMethod = $this->normalizeAutoRewardClaimPayoutMethod($customer->auto_reward_claim_payout_method ?? null);
 
         return [
             'id' => (string) $customer->id,
@@ -1489,9 +1500,9 @@ class CustomerAuthService
                 $customer->reward_payout_bank_account_json ?? null,
             ),
             'auto_reward_claim' => [
-                'enabled' => (bool) ($customer->auto_reward_claim_enabled ?? false),
-                'payout_method' => $this->normalizeAutoRewardClaimPayoutMethod($customer->auto_reward_claim_payout_method ?? null),
-                'type' => $this->autoRewardClaimType($customer->auto_reward_claim_payout_method ?? null),
+                'enabled' => (bool) ($customer->auto_reward_claim_enabled ?? false) && ($walletEnabled || $payoutMethod === 'bank_transfer'),
+                'payout_method' => $payoutMethod,
+                'type' => $payoutMethod === 'bank_transfer' ? 'bank_transfer' : 'wallet',
             ],
             'wallet' => $walletResource,
             'primary_wallet' => $walletResource,
@@ -1526,11 +1537,6 @@ class CustomerAuthService
             'bank', 'bank_transfer' => 'bank_transfer',
             default => 'wallet_credit',
         };
-    }
-
-    private function autoRewardClaimType(mixed $value): string
-    {
-        return $this->normalizeAutoRewardClaimPayoutMethod($value) === 'bank_transfer' ? 'bank_transfer' : 'wallet';
     }
 
     private function normalizeLocale(mixed $value): ?string

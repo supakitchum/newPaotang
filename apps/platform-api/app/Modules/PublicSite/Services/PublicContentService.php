@@ -50,7 +50,7 @@ class PublicContentService
     /**
      * @return array{resource?: array<string, mixed>, error?: array{status: int, code: string, message: string}}
      */
-    public function news(Request $request): array
+    public function news(Request $request, ?string $numberSource = null): array
     {
         $site = $this->siteConfig($request);
 
@@ -62,6 +62,7 @@ class PublicContentService
             'resource' => $this->announcements->publicList(
                 (string) $site['data']['tenant_id'],
                 $this->limit($request->query('limit')),
+                $numberSource,
             ),
         ];
     }

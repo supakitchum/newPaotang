@@ -778,7 +778,44 @@ class PartnerProvisioningTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('tenant_id', $tenantId)
+            ->assertJsonPath('features.customer_wallet', true)
+            ->assertJsonPath('features.lottery_sales', true)
             ->assertJsonPath('site.site_name', 'Settings One');
+
+        $settingsHeaders = [
+            'X-Admin-Scope' => 'tenant',
+            'X-Tenant-Id' => $tenantId,
+        ];
+        $this->withToken($ownerLogin['access_token'])
+            ->patchJson('/api/v1/admin/tenant/settings', [
+                'features' => ['customer_wallet' => 'false'],
+            ], $settingsHeaders + ['Idempotency-Key' => 'settings-features-invalid'])
+            ->assertUnprocessable();
+
+        $this->withToken($ownerLogin['access_token'])
+            ->patchJson('/api/v1/admin/tenant/settings', [
+                'features' => ['customer_wallet' => false, 'lottery_sales' => false],
+            ], $settingsHeaders + ['Idempotency-Key' => 'settings-features-off'])
+            ->assertOk()
+            ->assertJsonPath('features.customer_wallet', false)
+            ->assertJsonPath('features.lottery_sales', false);
+        $this->getJson('http://settings-one.example.test/api/v1/public/mobile/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('data.mobile.feature_flags.customer_wallet', false)
+            ->assertJsonPath('data.mobile.feature_flags.lottery_sales', false)
+            ->assertJsonPath('data.payment.checkout_payment_methods', []);
+        $this->getJson('http://settings-two.example.test/api/v1/public/site-config')
+            ->assertOk()
+            ->assertJsonPath('data.features.customer_wallet', true)
+            ->assertJsonPath('data.features.lottery_sales', true);
+
+        $this->withToken($ownerLogin['access_token'])
+            ->patchJson('/api/v1/admin/tenant/settings', [
+                'features' => ['lottery_sales' => true],
+            ], $settingsHeaders + ['Idempotency-Key' => 'settings-sales-on'])
+            ->assertOk()
+            ->assertJsonPath('features.customer_wallet', false)
+            ->assertJsonPath('features.lottery_sales', true);
 
         $this->withToken($ownerLogin['access_token'])
             ->patchJson('/api/v1/admin/tenant/settings', [

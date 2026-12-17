@@ -5,19 +5,24 @@ namespace App\Modules\AdminOperations\Services;
 use App\Models\PartnerTenant;
 use App\Models\PlatformAsset;
 use App\Models\TenantAnnouncement;
+use App\Modules\PartnerStore\Services\PublicAssetThumbnailService;
 use App\Modules\CustomerNotifications\Services\CustomerNotificationService;
 use App\Shared\Audit\AuditLogger;
 use App\Shared\Auth\AdminSessionContext;
 use App\Modules\StorageConnections\Services\RuntimeStorageService;
 use App\Support\PublicUrl;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class TenantAnnouncementService
 {
+    public const NUMBER_SOURCES = ['creator', 'news'];
+
     private const STATUSES = ['draft', 'active', 'inactive', 'archived'];
     private const MAX_IMAGE_BYTES = 8_388_608;
     private const PURPOSE = 'tenant_announcement_image';
@@ -147,42 +152,44 @@ class TenantAnnouncementService
      */
     public function update(string $tenantId, string $announcementId, array $payload, AdminSessionContext $actor, Request $request): array
     {
-        $announcement = TenantAnnouncement::query()->forTenant($tenantId)->where('id', $announcementId)->first();
+        $result = DB::transaction(function () use ($tenantId, $announcementId, $payload, $actor, $request): array {
+            $announcement = TenantAnnouncement::query()
+                ->forTenant($tenantId)->where('id', $announcementId)->lockForUpdate()->first();
 
-        if ($announcement === null) {
-            return ['error' => 'not_found'];
-        }
-
-        $tenant = PartnerTenant::whereKey($tenantId)->first();
-        $normalized = $this->payload($tenantId, $payload, false, $announcement);
-        $errors = $this->errors($tenantId, $normalized, false);
-
-        if ($errors !== []) {
-            return ['error' => 'validation_failed', 'errors' => $errors];
-        }
-
-        if (
-            array_key_exists('slug', $normalized)
-            && TenantAnnouncement::query()->forTenant($tenantId)->where('slug', $normalized['slug'])->where('id', '!=', $announcementId)->exists()
-        ) {
-            return ['error' => 'resource_conflict'];
-        }
-
-        $wasActive = (string) $announcement->status === 'active';
-        $result = DB::transaction(function () use ($tenantId, $announcementId, $payload, $normalized, $actor, $request, $tenant): array {
-            if ($normalized !== []) {
-                TenantAnnouncement::query()->forTenant($tenantId)->where('id', $announcementId)->update($normalized + ['updated_at' => now()]);
+            if ($announcement === null) {
+                return ['error' => 'not_found'];
             }
 
+            $normalized = $this->payload($tenantId, $payload, false, $announcement);
+            $errors = $this->errors($tenantId, $normalized, false);
+
+            if ($errors !== []) {
+                return ['error' => 'validation_failed', 'errors' => $errors];
+            }
+
+            if (
+                array_key_exists('slug', $normalized)
+                && TenantAnnouncement::query()->forTenant($tenantId)->where('slug', $normalized['slug'])->where('id', '!=', $announcementId)->exists()
+            ) {
+                return ['error' => 'resource_conflict'];
+            }
+
+            $wasActive = $announcement->status === 'active';
+            if ($normalized !== []) {
+                $announcement->fill($normalized)->save();
+            }
+
+            $tenant = PartnerTenant::whereKey($tenantId)->first();
             $this->audit($actor, $request, 'announcement.updated', $announcementId, $payload, $tenantId, $tenant === null ? null : (string) $tenant->partner_id);
 
-            return ['resource' => $this->find($tenantId, $announcementId)];
+            return ['resource' => $this->find($tenantId, $announcementId), 'was_active' => $wasActive];
         });
 
-        if (! $wasActive && $this->notifyCustomersRequested($payload) && ($result['resource']['status'] ?? null) === 'active') {
+        if (($result['was_active'] ?? true) === false && $this->notifyCustomersRequested($payload) && ($result['resource']['status'] ?? null) === 'active') {
             $this->notifyPublished($tenantId, $result['resource'], $actor, $request);
         }
 
+        unset($result['was_active']);
         return $result;
     }
 
@@ -262,10 +269,10 @@ class TenantAnnouncementService
     /**
      * @return array{data: array<int, array<string, mixed>>, content_source_status: string}
      */
-    public function publicList(string $tenantId, int $limit = 10): array
+    public function publicList(string $tenantId, int $limit = 10, ?string $numberSource = null): array
     {
         $rows = $this->activeQuery($tenantId)
-            ->where('status', 'active')
+            ->when($numberSource !== null, fn ($query) => $query->where('metadata_json->number_mentions->source', $numberSource))
             ->orderByDesc('important')
             ->orderByDesc('sort_order')
             ->orderByDesc('updated_at')
@@ -319,6 +326,12 @@ class TenantAnnouncementService
         return $row === null ? null : $this->publicResource($row, true);
     }
 
+    public function activeCreators(string $tenantId): Builder
+    {
+        return $this->activeQuery($tenantId)
+            ->where('metadata_json->number_mentions->source', 'creator');
+    }
+
     private function activeQuery(string $tenantId): mixed
     {
         $now = now();
@@ -341,6 +354,14 @@ class TenantAnnouncementService
         $slugSource = array_key_exists('slug', $payload)
             ? (string) $payload['slug']
             : ($creating && $title !== null ? $title : null);
+        $metadata = null;
+        if (is_array($payload['metadata'] ?? null)) {
+            $previous = $existing?->metadata_json;
+            $metadata = array_replace_recursive(is_array($previous) ? $previous : [], $payload['metadata']);
+            if (array_key_exists('number_mentions', $payload['metadata'])) {
+                $metadata['number_mentions'] = $payload['metadata']['number_mentions'];
+            }
+        }
 
         return array_filter([
             'tenant_id' => $payload['tenant_id'] ?? null,
@@ -357,9 +378,7 @@ class TenantAnnouncementService
             'display_start_at' => array_key_exists('display_start_at', $payload) ? $this->nullableDateTime($payload['display_start_at']) : null,
             'display_end_at' => array_key_exists('display_end_at', $payload) ? $this->nullableDateTime($payload['display_end_at']) : null,
             'sort_order' => array_key_exists('sort_order', $payload) ? filter_var($payload['sort_order'], FILTER_VALIDATE_INT) : ($creating ? 0 : null),
-            'metadata_json' => array_key_exists('metadata', $payload) && is_array($payload['metadata'])
-                ? array_replace_recursive(is_array($existing?->metadata_json) ? $existing->metadata_json : [], $payload['metadata'])
-                : null,
+            'metadata_json' => $metadata,
         ], fn (mixed $value): bool => $value !== null);
     }
 
@@ -417,6 +436,20 @@ class TenantAnnouncementService
             && $payload['display_end_at']->lte($payload['display_start_at'])
         ) {
             $errors['display_end_at'][] = 'The display_end_at field must be after display_start_at.';
+        }
+
+        $mentions = $payload['metadata_json']['number_mentions'] ?? null;
+        if ($mentions !== null) {
+            $validator = Validator::make(['number_mentions' => $mentions], [
+                'number_mentions' => ['array:source,source_name,numbers'],
+                'number_mentions.source' => ['required', 'string', 'in:'.implode(',', self::NUMBER_SOURCES)],
+                'number_mentions.source_name' => ['nullable', 'string', 'max:120'],
+                'number_mentions.numbers' => ['required', 'array', 'list', 'max:6'],
+                'number_mentions.numbers.*' => ['required', 'string', 'distinct', 'regex:/\A(?:[0-9]{2,3}|[0-9]{6})\z/'],
+            ]);
+            foreach ($validator->errors()->toArray() as $field => $messages) {
+                $errors['metadata.'.$field] = $messages;
+            }
         }
 
         return $errors;
@@ -560,6 +593,9 @@ class TenantAnnouncementService
         $thumbAsset = $row->relationLoaded('thumbAsset') ? $row->thumbAsset : null;
         $fullUrl = PublicUrl::normalizeAssetUrl($fullAsset?->public_url);
         $thumbUrl = PublicUrl::normalizeAssetUrl($thumbAsset?->public_url) ?: $fullUrl;
+        if ($thumbUrl !== null && $thumbUrl === $fullUrl && $fullAsset !== null) {
+            $thumbUrl = PublicAssetThumbnailService::url($fullAsset, $thumbUrl);
+        }
 
         return [
             'id' => (string) $row->id,
@@ -593,7 +629,7 @@ class TenantAnnouncementService
     /**
      * @return array<string, mixed>
      */
-    private function publicResource(object $row, bool $includeBody = false): array
+    public function publicResource(object $row, bool $includeBody = false): array
     {
         $resource = $this->resource($row);
         $resource['title'] = $this->localizedText($row->title_i18n ?? null, $row->title) ?? '';

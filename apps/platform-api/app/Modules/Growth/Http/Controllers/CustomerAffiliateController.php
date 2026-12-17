@@ -195,6 +195,7 @@ class CustomerAffiliateController extends Controller
             'resource_conflict' => ApiErrorResponse::resourceConflict($request),
             'not_found' => ApiErrorResponse::notFound($request),
             'validation_failed' => ApiErrorResponse::validationFailed($request, $result['errors'] ?? ['payload' => ['The request payload is invalid.']]),
+            'customer_wallet_disabled' => ApiErrorResponse::customerWalletDisabled($request),
             default => response()->json($result['resource'] ?? [], $result['status'] ?? $defaultStatus),
         };
     }

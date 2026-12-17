@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,8 @@ import '../../../core/navigation/customer_link_launcher.dart';
 import '../../../core/navigation/customer_redirect.dart';
 import '../../../core/payment/checkout_payment_config.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
+import '../../../core/tenant/mobile_runtime_policy.dart';
+import '../../../shared/widgets/siamblend_layout.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/api_errors.dart';
 import '../../../core/utils/asset_url.dart';
@@ -42,6 +45,10 @@ import 'lottery_navigation.dart';
 import 'lottery_stock_realtime_monitor.dart';
 import 'lottery_stock_skeleton.dart';
 import 'lottery_store_segment_tabs.dart';
+import 'sale_closure_guard.dart'
+    show saleClosureIsClosed, saleClosureIsNotStarted;
+
+part 'siamblend_search.dart';
 
 class BuyScreen extends ConsumerStatefulWidget {
   const BuyScreen({super.key});
@@ -196,8 +203,9 @@ bool _queryHasLotterySearchInput(Map<String, String> query) {
 
 class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
   late final List<TextEditingController> _digits;
-  late final Future<CurrentGame?> _currentGameFuture;
+  late Future<CurrentGame?> _currentGameFuture;
   late bool _showResults;
+  int _submission = 0;
   LotteryCart _cart = LotteryCart.empty();
   bool _searching = false;
 
@@ -213,9 +221,10 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
   @override
   void didUpdateWidget(covariant BuySearchScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query.toString() != widget.query.toString()) {
+    if (!mapEquals(oldWidget.query, widget.query)) {
       _syncDigitsFromQuery();
       _showResults = _queryHasLotterySearchInput(widget.query);
+      if (!_showResults) _searching = false;
     }
   }
 
@@ -230,14 +239,14 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final digits = List.generate(6, (index) => widget.query['d${index + 1}']);
+    final digits = _queryDigits(widget.query);
     final exactSearch = isExactLotterySearch(
       number: widget.query['number'] ?? '',
-      digits: digits.map((value) => value ?? '').toList(),
+      digits: digits,
     );
     final returnPath = lotterySearchPath(
       number: widget.query['number'] ?? '',
-      digits: digits.map((value) => value ?? '').toList(),
+      digits: digits,
       storeId: widget.query['store_id'] ?? '',
       storeName: widget.query['store_name'] ?? '',
     );
@@ -251,6 +260,70 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
     final searchCardTitle = (widget.query['store_id'] ?? '').trim().isEmpty
         ? l10n.lotterySearchCardTitle
         : l10n.lotterySearchStoreCardTitle;
+    final siamblend = ref.watch(siamblendProvider);
+    final settings = ref.watch(mobileBootstrapProvider);
+    final cart =
+        siamblend &&
+            !_showResults &&
+            settings.hasValue &&
+            mobileCustomerRouteAllowed(settings.valueOrNull, '/cart')
+        ? ref.watch(customerCartProvider).valueOrNull ?? _cart
+        : _cart;
+    final dock = cart.reservationIds.isEmpty
+        ? null
+        : _CartSelectionDock(
+            cart: cart,
+            onReview: _cartSelectionReviewEnabled(cart)
+                ? () => context.push('/cart')
+                : null,
+          );
+    final list = _LotteryStockList(
+      title: l10n.lotterySearchResultsTitle,
+      number: widget.query['number'] ?? '',
+      digits: digits,
+      storeId: storeId,
+      returnPath: returnPath,
+      showMoreLink: !exactSearch,
+      showTicketImages: false,
+      siamblend: siamblend,
+      submission: _submission,
+      onGameChanged: _syncGame,
+      onCartChanged: _syncCart,
+      onResetLoadingChanged: _setSearchLoading,
+    );
+    if (siamblend) {
+      final allowed =
+          settings.hasValue &&
+          !settings.hasError &&
+          mobileCustomerRouteAllowed(settings.valueOrNull, '/buy/search');
+      return AppShell(
+        title: l10n.lotterySearchPageTitle,
+        fullScreen: true,
+        currentPath: '/buy/search',
+        child: allowed
+            ? _SiamblendSearch(
+                controllers: _digits,
+                title: searchCardTitle,
+                game: _currentGameFuture,
+                searching: _searching,
+                onClear: _clearDigits,
+                onSearch: _submitDigits,
+                onBack: () =>
+                    navigateCustomerBack(context, fallbackPath: backPath),
+                results: _showResults ? list : null,
+                dock: dock,
+              )
+            : Center(
+                child: settings.hasError
+                    ? TextButton(
+                        onPressed: () =>
+                            ref.invalidate(mobileBootstrapProvider),
+                        child: Text(l10n.commonRetry),
+                      )
+                    : const CircularProgressIndicator(),
+              ),
+      );
+    }
     return AppShell(
       title: l10n.lotterySearchPageTitle,
       extendContentToBottom: true,
@@ -261,14 +334,7 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
       heroSheetOverlap: 0,
       heroContent: const SizedBox.shrink(),
       child: _LotteryDockedPage(
-        dock: _cart.reservationIds.isEmpty
-            ? null
-            : _CartSelectionDock(
-                cart: _cart,
-                onReview: _cartSelectionReviewEnabled(_cart)
-                    ? () => context.push('/cart')
-                    : null,
-              ),
+        dock: dock,
         children: [
           Column(
             key: const ValueKey('buy-search-form-section'),
@@ -323,20 +389,7 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
               ],
             ],
           ),
-          if (_showResults) ...[
-            const Divider(height: 34),
-            _LotteryStockList(
-              title: l10n.lotterySearchResultsTitle,
-              number: widget.query['number'] ?? '',
-              digits: digits.map((value) => value ?? '').toList(),
-              storeId: widget.query['store_id'] ?? '',
-              returnPath: returnPath,
-              showMoreLink: !exactSearch,
-              showTicketImages: false,
-              onCartChanged: _syncCart,
-              onResetLoadingChanged: _setSearchLoading,
-            ),
-          ],
+          if (_showResults) ...[const Divider(height: 34), list],
         ],
       ),
     );
@@ -344,28 +397,50 @@ class _BuySearchScreenState extends ConsumerState<BuySearchScreen> {
 
   void _submitDigits() {
     if (_searching) return;
-    setState(() => _showResults = true);
-    context.go(
-      lotterySearchPath(
-        digits: _digits.map((controller) => controller.text).toList(),
-        storeId: widget.query['store_id'] ?? '',
-        storeName: widget.query['store_name'] ?? '',
-      ),
-    );
+    FocusScope.of(context).unfocus();
+    final digits = _digits.map((controller) => controller.text).toList();
+    if (ref.read(siamblendProvider) && digits.every((digit) => digit.isEmpty)) {
+      _clearDigits();
+      return;
+    }
+    _updateSearch(digits);
   }
 
   void _clearDigits() {
     if (_searching) return;
+    FocusScope.of(context).unfocus();
     for (final controller in _digits) {
       controller.clear();
     }
-    setState(() => _showResults = false);
-    context.go(
-      lotterySearchPath(
-        storeId: widget.query['store_id'] ?? '',
-        storeName: widget.query['store_name'] ?? '',
-      ),
+    _updateSearch(const []);
+  }
+
+  void _updateSearch(List<String> digits) {
+    final path = lotterySearchPath(
+      digits: digits,
+      storeId: widget.query['store_id'] ?? '',
+      storeName: widget.query['store_name'] ?? '',
     );
+    final router = GoRouter.of(context);
+    if (GoRouterState.of(context).uri.toString() == path) {
+      if (digits.isNotEmpty) {
+        setState(() {
+          _showResults = true;
+          _submission++;
+        });
+      }
+      return;
+    }
+    // Query edits belong to this page, not to the customer's back stack.
+    customerBackNavigationHistory.suppressNextTransition(router);
+    Router.neglect(context, () => router.go(path));
+  }
+
+  void _syncGame(CurrentGame? game) {
+    if (!mounted) return;
+    setState(() {
+      _currentGameFuture = Future.value(game);
+    });
   }
 
   Future<CurrentGame?> _loadCurrentGame() async {
@@ -1976,7 +2051,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     });
 
     final l10n = context.l10n;
-    if (_pinStep) {
+    final paymentMethods = _availableCheckoutPaymentMethods(
+      ref.watch(checkoutPaymentMethodsProvider),
+    );
+    if (_pinStep && paymentMethods.isNotEmpty) {
       return PinConfirmationStep(
         title: l10n.checkoutPinTitle,
         subtitle: l10n.checkoutPinSubtitle,
@@ -1991,9 +2069,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         onBiometric: () {},
       );
     }
-    final paymentMethods = _availableCheckoutPaymentMethods(
-      ref.watch(checkoutPaymentMethodsProvider),
-    );
     final paymentMethodLabels = ref.watch(checkoutPaymentMethodLabelsProvider);
     final defaultPaymentMethod = ref.watch(checkoutPaymentMethodProvider);
     final selectedPaymentMethod = _effectiveCheckoutPaymentMethod(
@@ -2011,8 +2086,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ? _affiliateWalletBalance >= _cart.total
         : _walletBalance >= _cart.total;
     final canUseSelectedPayment =
-        (!usesWallet && !usesAffiliateWallet) ||
-        (!_walletLoading && enoughBalance);
+        selectedPaymentMethod != null &&
+        ((!usesWallet && !usesAffiliateWallet) ||
+            (!_walletLoading && enoughBalance));
     final siteName =
         ref.watch(mobileBootstrapProvider).valueOrNull?.siteName.trim() ?? '';
     final walletName = siteName.isNotEmpty
@@ -2054,7 +2130,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         dock:
             (!_loading &&
                 _error.isEmpty &&
-                !(_cart.isEmpty || !hasActivePayment))
+                !_cart.isEmpty &&
+                hasActivePayment &&
+                paymentMethods.isNotEmpty)
             ? _CheckoutConfirmDock(
                 deadline: paymentDeadline,
                 submitting: _submitting,
@@ -2088,6 +2166,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 onAction: () => context.go('/buy'),
               ),
             )
+          else if (paymentMethods.isEmpty)
+            _CheckoutSheetInset(
+              child: _InlineNoticeCard(message: l10n.checkoutNoPaymentMethods),
+            )
           else ...[
             if (_noticeMessage.isNotEmpty) ...[
               _CheckoutSheetInset(
@@ -2106,7 +2188,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               walletError: _walletError,
               methods: paymentMethods,
               methodLabels: paymentMethodLabels,
-              selectedMethod: selectedPaymentMethod,
+              selectedMethod: selectedPaymentMethod!,
               onMethodChanged: (method) {
                 setState(() {
                   _selectedPaymentMethod = method;
@@ -2253,13 +2335,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       _noticeMessage = '';
     });
     try {
-      await ref.read(affiliateReferralServiceProvider).applyStored();
       final paymentMethod = _effectiveCheckoutPaymentMethod(
         _availableCheckoutPaymentMethods(
           ref.read(checkoutPaymentMethodsProvider),
         ),
         ref.read(checkoutPaymentMethodProvider),
       );
+      if (paymentMethod == null) {
+        setState(() => _pinStep = false);
+        return;
+      }
+      await ref.read(affiliateReferralServiceProvider).applyStored();
       final order = await ref
           .read(lotteryRepositoryProvider)
           .checkout(
@@ -2332,13 +2418,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
   }
 
-  String _effectiveCheckoutPaymentMethod(
-    List<String> configuredMethods,
+  String? _effectiveCheckoutPaymentMethod(
+    List<String> methods,
     String configuredDefault,
   ) {
-    final methods = configuredMethods.isEmpty
-        ? const [checkoutPaymentMethodWallet]
-        : configuredMethods;
+    if (methods.isEmpty) return null;
     if (methods.contains(_selectedPaymentMethod)) {
       return _selectedPaymentMethod;
     }
@@ -2349,22 +2433,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   List<String> _availableCheckoutPaymentMethods(
     List<String> configuredMethods,
   ) {
-    final methods = configuredMethods.isEmpty
-        ? <String>[checkoutPaymentMethodWallet]
-        : <String>[...configuredMethods];
     if (_affiliateWallet != null &&
-        !methods.contains(checkoutPaymentMethodAffiliateWallet)) {
-      methods.add(checkoutPaymentMethodAffiliateWallet);
+        configuredMethods.contains(checkoutPaymentMethodWallet) &&
+        !configuredMethods.contains(checkoutPaymentMethodAffiliateWallet)) {
+      return [...configuredMethods, checkoutPaymentMethodAffiliateWallet];
     }
-    return methods;
+    return configuredMethods;
   }
 
   bool _checkoutPaymentMethodsUseWallet(List<String> configuredMethods) {
-    final methods = configuredMethods.isEmpty
-        ? const [checkoutPaymentMethodWallet]
-        : configuredMethods;
-    return methods.contains(checkoutPaymentMethodWallet) ||
-        methods.contains(checkoutPaymentMethodAffiliateWallet);
+    return configuredMethods.contains(checkoutPaymentMethodWallet) ||
+        configuredMethods.contains(checkoutPaymentMethodAffiliateWallet);
   }
 
   Future<void> _openExternalPayment(LotteryCheckoutOrder order) async {
@@ -2473,6 +2552,9 @@ class _LotteryStockList extends ConsumerStatefulWidget {
     this.useRandomSeed = true,
     this.onCartChanged,
     this.onResetLoadingChanged,
+    this.siamblend = false,
+    this.submission = 0,
+    this.onGameChanged,
   });
 
   final String title;
@@ -2488,6 +2570,9 @@ class _LotteryStockList extends ConsumerStatefulWidget {
   final bool useRandomSeed;
   final ValueChanged<LotteryCart>? onCartChanged;
   final ValueChanged<bool>? onResetLoadingChanged;
+  final bool siamblend;
+  final int submission;
+  final ValueChanged<CurrentGame?>? onGameChanged;
 
   @override
   ConsumerState<_LotteryStockList> createState() => _LotteryStockListState();
@@ -2514,6 +2599,9 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
   String _busyStockId = '';
   String _stockNoticeMessage = '';
   bool _stockNoticeSuccess = false;
+  int _loadRevision = 0;
+  bool _salesDisabled = false;
+  String _sellerName = '';
 
   @override
   void initState() {
@@ -2534,8 +2622,12 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.number != widget.number ||
         oldWidget.storeId != widget.storeId ||
-        oldWidget.digits.join() != widget.digits.join() ||
+        !listEquals(oldWidget.digits, widget.digits) ||
+        oldWidget.submission != widget.submission ||
         oldWidget.useRandomSeed != widget.useRandomSeed) {
+      _loadRevision++;
+      _items.clear();
+      _loading = true;
       _randomSeed = '';
       if (!_isBrowseMode) {
         _stopRefreshCooldown();
@@ -2610,7 +2702,16 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.showTitle) ...[
+        if (widget.siamblend) ...[
+          _SiamblendCatalogHeading(
+            title: widget.title,
+            refreshLabel: refreshLabel,
+            onRefresh: _loading || _busyStockId.isNotEmpty
+                ? null
+                : _refreshStockList,
+          ),
+          const SizedBox(height: 14),
+        ] else if (widget.showTitle) ...[
           _LotterySectionHeading(
             title: widget.title,
             action: widget.showRefreshAction
@@ -2677,35 +2778,78 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
           const SizedBox(height: 12),
         ],
         for (var index = 0; index < _items.length; index++) ...[
-          _LotteryStockCard(
-            item: _items[index],
-            reserved: _reservedIdForStock(_items[index]) != null,
-            busy: _busyStockId == _stockUiKey(_items[index]),
-            reserveDisabled: !_canReserve,
-            showSellerName: false,
-            showTicketImage: widget.showTicketImages,
-            highlightDigits: widget.digits,
-            morePath: widget.showMoreLink
-                ? lotteryMorePath(
-                    number: _items[index].number,
-                    storeId: widget.storeId,
-                    backPath: widget.returnPath,
-                  )
-                : '',
-            onReserve: () => _toggleReservation(_items[index]),
-          ),
+          _stockCard(_items[index]),
+          if (widget.siamblend && index + 1 < _items.length)
+            const SizedBox(height: 11),
         ],
         if (_loadingMore) ...[...lotteryStockSkeletonCards()],
       ],
     );
   }
 
+  Widget _stockCard(LotteryStockItem item) {
+    final reservationId = _reservedIdForStock(item);
+    final stockKey = _stockUiKey(item);
+    return _LotteryStockCard(
+      item: item,
+      reserved: reservationId != null,
+      busy: stockKey.isNotEmpty && _busyStockId == stockKey,
+      reserveDisabled: !_canReserve || stockKey.isEmpty,
+      showSellerName: widget.siamblend,
+      pageSellerName: _sellerName,
+      showTicketImage: widget.showTicketImages,
+      highlightDigits: widget.digits,
+      morePath: widget.showMoreLink
+          ? lotteryMorePath(
+              number: item.number,
+              storeId: widget.storeId,
+              backPath: widget.returnPath,
+            )
+          : '',
+      onReserve: () {
+        // A second tap can arrive after the response but before the next frame.
+        if (_reservedIdForStock(item) == reservationId) {
+          _toggleReservation(item);
+        }
+      },
+    );
+  }
+
+  bool get _salesAllowed =>
+      !_salesDisabled &&
+      mobileCustomerRouteAllowed(
+        ref.read(mobileBootstrapProvider).valueOrNull,
+        '/buy/search',
+      );
+
+  bool _handleSalesDisabled(Object error) {
+    final info = ApiErrorInfo.fromObject(error);
+    if (info.code != 'lottery_sales_disabled') return false;
+    _salesDisabled = true;
+    _loadRevision++;
+    setState(() {
+      _items.clear();
+      _canReserve = false;
+      _hasMore = false;
+    });
+    ref.invalidate(mobileBootstrapProvider);
+    context.go('/');
+    return true;
+  }
+
   Future<void> _load({required bool reset}) async {
-    if (_loadingMore || (!reset && (_loading || !_hasMore))) return;
+    if (!mounted ||
+        !_salesAllowed ||
+        (!reset && (_loading || _loadingMore || !_hasMore))) {
+      return;
+    }
+    final revision = ++_loadRevision;
     setState(() {
       _error = '';
       if (reset) {
         _loading = true;
+        _loadingMore = false;
+        _hasMore = false;
         _cursor = '';
         _items.clear();
         _stockNoticeMessage = '';
@@ -2715,14 +2859,27 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
     });
     if (reset) widget.onResetLoadingChanged?.call(true);
     try {
+      if (!ref.read(mobileBootstrapProvider).hasValue) {
+        await ref.read(mobileBootstrapProvider.future);
+        if (!mounted || revision != _loadRevision || !_salesAllowed) return;
+      }
       var gameId = _gameId;
       if (gameId.isEmpty || reset) {
         final game = await ref.read(resultRepositoryProvider).currentGame();
-        gameId = game?.id ?? '';
+        if (!mounted || revision != _loadRevision || !_salesAllowed) return;
+        gameId = game?.id.trim() ?? '';
+        widget.onGameChanged?.call(game);
+        if (_gameId != gameId) {
+          _gameId = gameId;
+          _activePricePatch = null;
+          _randomSeed = '';
+          _sellerName = '';
+        }
       }
       if (gameId.isEmpty) {
         if (mounted) {
           setState(() {
+            _error = context.l10n.lotteryLoadFailed;
             _hasMore = false;
             _canReserve = false;
           });
@@ -2746,7 +2903,16 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
         else
           Future<LotteryCart>.value(LotteryCart.empty()),
       ]);
+      if (!mounted || revision != _loadRevision || !_salesAllowed) return;
       final page = results[0] as LotteryStockPage;
+      if (page.gameId.isNotEmpty && page.gameId != gameId) {
+        setState(() {
+          _items.clear();
+          _hasMore = false;
+          _error = context.l10n.lotteryLoadFailed;
+        });
+        return;
+      }
       final cart = results[1] as LotteryCart;
       final nextItems = _itemsWithActivePricePatch(
         _normalizeBrowseStockItems(
@@ -2762,7 +2928,8 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
           ..clear()
           ..addAll(nextItems);
         _cursor = page.nextCursor;
-        _hasMore = page.hasMore;
+        _hasMore = page.hasMore && page.nextCursor.isNotEmpty;
+        if (reset) _sellerName = page.sellerName.trim();
         _canReserve = page.canReserve;
         _reservedByStockId
           ..clear()
@@ -2770,7 +2937,11 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
       });
       widget.onCartChanged?.call(cart);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted ||
+          _handleSalesDisabled(error) ||
+          revision != _loadRevision) {
+        return;
+      }
       if (await handleCustomerOperationalError(
         ref: ref,
         context: context,
@@ -2778,11 +2949,13 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
       )) {
         return;
       }
+      if (!mounted || revision != _loadRevision) return;
+      _hasMore = false;
       setState(
         () => _error = _errorMessage(error, context.l10n.lotteryLoadFailed),
       );
     } finally {
-      if (mounted) {
+      if (mounted && revision == _loadRevision) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -2901,9 +3074,7 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
 
   LotteryStockItem? _matchingStockItem(LotteryStockItem item) {
     for (final existing in _items) {
-      if (existing.localStockItemId == item.localStockItemId ||
-          existing.token == item.token ||
-          existing.stockRef == item.stockRef) {
+      if (_stockUiKey(existing) == _stockUiKey(item)) {
         return existing;
       }
     }
@@ -2953,9 +3124,13 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
   }
 
   Future<void> _toggleReservation(LotteryStockItem item) async {
-    if (_busyStockId.isNotEmpty) return;
+    if (_busyStockId.isNotEmpty || !_salesAllowed || _loading) return;
     final stockKey = _stockUiKey(item);
     final reservedId = _reservedIdForStock(item);
+    if (reservedId == null &&
+        (!_canReserve || !item.isAvailable || stockKey.isEmpty)) {
+      return;
+    }
     final auth = ref.read(authControllerProvider);
     final hasAccessToken = ref.read(authTokenStoreProvider).hasAccessToken;
     if ((reservedId == null || reservedId.isEmpty) &&
@@ -2978,6 +3153,29 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
             .releaseReservation(reservedId);
         _syncReservedCart(cart);
       } else {
+        if (widget.siamblend) {
+          final revision = _loadRevision;
+          final game = await ref.read(resultRepositoryProvider).currentGame();
+          if (!mounted || revision != _loadRevision || !_salesAllowed) return;
+          if (game == null || game.id != _gameId) {
+            await _load(reset: true);
+            return;
+          }
+          final now = parseDateTime(game.serverTime) ?? DateTime.now();
+          if (saleClosureIsClosed(
+                gameStatus: game.status,
+                saleCloseAt: game.saleCloseAt,
+                now: now,
+              ) ||
+              saleClosureIsNotStarted(
+                gameStatus: game.status,
+                saleStartAt: game.saleStartAt,
+                now: now,
+              )) {
+            setState(() => _canReserve = false);
+            return;
+          }
+        }
         final reservation = await ref
             .read(lotteryRepositoryProvider)
             .reserve(gameId: _gameId, item: item);
@@ -2993,7 +3191,7 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
             : context.l10n.lotteryRemovedFromCart;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || _handleSalesDisabled(error)) return;
       if (_isReservationUnavailableError(error)) {
         setState(() => _busyStockId = '');
         if (await _refreshCartQuietly()) return;
@@ -3073,6 +3271,7 @@ class _LotteryStockListState extends ConsumerState<_LotteryStockList> {
 
   void _syncReservedCart(LotteryCart cart) {
     if (!mounted) return;
+    ref.invalidate(customerCartProvider);
     setState(() {
       _cart = cart;
       _reservedByStockId
@@ -3123,7 +3322,7 @@ String _stockUiKey(LotteryStockItem item) {
     final text = value.trim();
     if (text.isNotEmpty) return text;
   }
-  return item.number;
+  return '';
 }
 
 Set<String> _stockReservationKeys(LotteryStockItem item) {
@@ -3414,7 +3613,12 @@ class _LotterySearchInitialHint extends StatelessWidget {
 }
 
 class LotteryProductBrandRow extends ConsumerWidget {
-  const LotteryProductBrandRow({super.key, this.productMarker = ''});
+  const LotteryProductBrandRow({
+    super.key,
+    this.productMarker = '',
+    this.compact = false,
+  });
+  final bool compact;
 
   final String productMarker;
 
@@ -3437,7 +3641,7 @@ class LotteryProductBrandRow extends ConsumerWidget {
       children: [
         if (marker.isNotEmpty) ...[
           _LotteryProductMark(marker: marker),
-          const SizedBox(width: 10),
+          SizedBox(width: compact ? 2 : 10),
         ],
         Flexible(
           child: Text(
@@ -3446,7 +3650,7 @@ class LotteryProductBrandRow extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurface,
-              fontSize: 14,
+              fontSize: compact ? 13 : 14,
               fontWeight: FontWeight.w500,
               height: 1.25,
             ),
@@ -3501,6 +3705,7 @@ class _LotteryStockCard extends StatelessWidget {
     required this.busy,
     required this.reserveDisabled,
     required this.showSellerName,
+    required this.pageSellerName,
     required this.showTicketImage,
     required this.highlightDigits,
     required this.morePath,
@@ -3512,6 +3717,7 @@ class _LotteryStockCard extends StatelessWidget {
   final bool busy;
   final bool reserveDisabled;
   final bool showSellerName;
+  final String pageSellerName;
   final bool showTicketImage;
   final List<String> highlightDigits;
   final String morePath;
@@ -3522,7 +3728,33 @@ class _LotteryStockCard extends StatelessWidget {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     final unavailable = !reserved && !item.isAvailable;
-    final sellerName = item.sellerName.trim();
+    final sellerName = item.sellerName.trim().isEmpty
+        ? pageSellerName
+        : item.sellerName.trim();
+    final actionLabel = busy
+        ? (reserved ? l10n.lotteryRemoving : l10n.lotterySelecting)
+        : reserved
+        ? l10n.lotteryRemove
+        : reserveDisabled
+        ? l10n.lotterySaleClosedAction
+        : item.isAvailable
+        ? l10n.lotterySelect
+        : l10n.lotterySoldOut;
+    final canToggle = reserved || (item.isAvailable && !reserveDisabled);
+    if (showSellerName) {
+      return LotteryUnavailableRowVisualState(
+        unavailable: unavailable,
+        child: _SiamblendStockCard(
+          item: item,
+          sellerName: sellerName,
+          morePath: morePath,
+          reserved: reserved,
+          highlightDigits: highlightDigits,
+          actionLabel: actionLabel,
+          onToggle: busy || !canToggle ? null : onReserve,
+        ),
+      );
+    }
     return LotteryUnavailableRowVisualState(
       unavailable: unavailable,
       child: DecoratedBox(
@@ -3556,19 +3788,6 @@ class _LotteryStockCard extends StatelessWidget {
                   ],
                 ],
               );
-              final actionLabel = busy
-                  ? reserved
-                        ? l10n.lotteryRemoving
-                        : l10n.lotterySelecting
-                  : reserved
-                  ? l10n.lotteryRemove
-                  : reserveDisabled
-                  ? l10n.lotterySaleClosedAction
-                  : item.isAvailable
-                  ? l10n.lotterySelect
-                  : l10n.lotterySoldOut;
-              final canToggle =
-                  reserved || (item.isAvailable && !reserveDisabled);
               final Widget actionButton = reserved
                   ? DecoratedBox(
                       decoration: _lotterySmallGradientPillDecoration(
@@ -3638,25 +3857,7 @@ class _LotteryStockCard extends StatelessWidget {
               final bottomRow = Row(
                 key: const ValueKey('lottery-stock-meta-price-row'),
                 children: [
-                  if (showSellerName && sellerName.isNotEmpty)
-                    Expanded(
-                      child: Text(
-                        sellerName,
-                        key: const ValueKey('lottery-stock-seller-row'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.appMuted,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    )
-                  else
-                    const Spacer(),
-                  if (showSellerName && sellerName.isNotEmpty)
-                    const SizedBox(width: 12)
-                  else
-                    const SizedBox(width: 0),
+                  const Spacer(),
                   _LotteryStockPriceText(item: item),
                 ],
               );
@@ -4368,9 +4569,6 @@ class _CheckoutPaymentMethodCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
-    final normalizedMethods = methods.isEmpty
-        ? const [checkoutPaymentMethodWallet]
-        : methods;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4391,7 +4589,7 @@ class _CheckoutPaymentMethodCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
           child: Column(
             children: [
-              for (final method in normalizedMethods) ...[
+              for (final method in methods) ...[
                 _CheckoutPaymentMethodOptionCard(
                   method: method,
                   runtimeLabel: methodLabels[method] ?? '',
@@ -4410,8 +4608,7 @@ class _CheckoutPaymentMethodCard extends StatelessWidget {
                   onSelected: () => onMethodChanged(method),
                   onTopup: onTopup,
                 ),
-                if (method != normalizedMethods.last)
-                  const SizedBox(height: 10),
+                if (method != methods.last) const SizedBox(height: 10),
               ],
             ],
           ),

@@ -1,7 +1,9 @@
 import 'package:customer_flutter/core/i18n/app_locale.dart';
 import 'package:customer_flutter/core/i18n/customer_localizations.dart';
+import 'package:customer_flutter/core/navigation/customer_link_launcher.dart';
 import 'package:customer_flutter/core/tenant/mobile_bootstrap_controller.dart';
 import 'package:customer_flutter/core/theme/app_theme.dart';
+import 'package:customer_flutter/features/results/data/draw_broadcast_repository.dart';
 import 'package:customer_flutter/features/results/data/result_models.dart';
 import 'package:customer_flutter/features/results/data/result_repository.dart';
 import 'package:customer_flutter/features/results/presentation/waiting_result_screen.dart';
@@ -16,6 +18,9 @@ void main() {
   testWidgets('waiting result shows placeholder numbers and live section', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
     final currentGame = CurrentGame(
       id: 'game_1',
       name: 'งวดวันที่ 1 ก.ค. 2569',
@@ -26,6 +31,16 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          drawBroadcastProvider.overrideWith(
+            (_) async => const DrawBroadcastFeed(
+              current: DrawBroadcast(
+                gameName: 'งวดถ่ายทอดสด',
+                drawAt: '2026-07-01T16:00:00+07:00',
+                videoId: 'dQw4w9WgXcQ',
+                isLive: true,
+              ),
+            ),
+          ),
           currentResultProvider.overrideWith((_) async {
             return RewardResultBundle(
               currentGame: currentGame,
@@ -34,17 +49,15 @@ void main() {
             );
           }),
           mobileBootstrapProvider.overrideWith((_) async {
-            return MobileBootstrap.fromJson(
-              const {
-                'site': {'display_name': 'Alpha Lucky Shop'},
-                'mobile': {'lottery_product_label': 'L6'},
-                'live': {
-                  'waiting_result_youtube_embed_url':
-                      'https://www.youtube.com/embed/dQw4w9WgXcQ',
-                  'source': 'tenant_override',
-                },
+            return MobileBootstrap.fromJson(const {
+              'site': {'display_name': 'Alpha Lucky Shop'},
+              'mobile': {'lottery_product_label': 'L6'},
+              'live': {
+                'waiting_result_youtube_embed_url':
+                    'https://www.youtube.com/embed/M7lc1UVf-VE',
+                'source': 'tenant_override',
               },
-            );
+            });
           }),
           waitingResultPlayerBuilderProvider.overrideWithValue(
             (videoId) => AspectRatio(
@@ -72,14 +85,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_text('หมดเวลาจำหน่ายสลากแล้ว'), findsOneWidget);
-    expect(_text('L6'), findsOneWidget);
+    expect(
+      find.image(
+        const AssetImage('assets/branding/siamblend_horizontal_logo.png'),
+      ),
+      findsOneWidget,
+    );
+    expect(_text('L6'), findsNothing);
+    expect(_text('Alpha Lucky Shop'), findsNothing);
+    expect(tester.takeException(), isNull);
     expect(_text('รอประกาศผลรางวัล'), findsOneWidget);
     expect(_text('xxxxxx'), findsOneWidget);
     expect(_text('xx'), findsOneWidget);
-    expect(
-      _text('ผลรางวัลนี้เป็นผลแสดงสดอย่างไม่เป็นทางการ'),
-      findsNothing,
-    );
+    expect(_text('ผลรางวัลนี้เป็นผลแสดงสดอย่างไม่เป็นทางการ'), findsNothing);
 
     await tester.drag(
       find.byType(SingleChildScrollView),
@@ -90,9 +108,7 @@ void main() {
 
     expect(_text('ถ่ายทอดสดประกาศผล'), findsOneWidget);
     expect(
-      find.byKey(
-        const ValueKey('waiting-result-player-dQw4w9WgXcQ'),
-      ),
+      find.byKey(const ValueKey('waiting-result-player-dQw4w9WgXcQ')),
       findsOneWidget,
     );
   });
@@ -103,6 +119,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          drawBroadcastProvider.overrideWith(
+            (_) async => const DrawBroadcastFeed(),
+          ),
           currentResultProvider.overrideWith((_) async {
             return const RewardResultBundle(
               currentGame: null,
@@ -111,9 +130,9 @@ void main() {
             );
           }),
           mobileBootstrapProvider.overrideWith((_) async {
-            return MobileBootstrap.fromJson(
-              const {'site': <String, dynamic>{}},
-            );
+            return MobileBootstrap.fromJson(const {
+              'site': <String, dynamic>{},
+            });
           }),
         ],
         child: MaterialApp(
@@ -146,29 +165,79 @@ void main() {
     expect(_text('เปิดถ่ายทอดสด'), findsNothing);
   });
 
-  test('waiting result accepts Nuxt YouTube URL variants', () {
-    MobileLiveConfig live(String value) => MobileLiveConfig(
-          waitingResultYoutubeUrl: value,
-          waitingResultYoutubeEmbedUrl: '',
-          source: 'test',
-        );
+  testWidgets('broadcast shortcut shows current live and three replay links', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 790);
+    addTearDown(tester.view.reset);
+    final launcher = _RecordingLauncher();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerLinkLauncherProvider.overrideWithValue(launcher),
+          drawBroadcastProvider.overrideWith(
+            (_) async => DrawBroadcastFeed.fromJson({
+              'current': {
+                'status': 'live',
+                'game_name': 'งวดปัจจุบัน',
+                'youtube_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+              },
+              'history': [
+                for (var index = 1; index <= 4; index++)
+                  {
+                    'status': 'replay',
+                    'game_name': 'งวดย้อนหลัง $index',
+                    'youtube_url':
+                        'https://www.youtube.com/watch?v=aaaaaaaaaa$index',
+                  },
+              ],
+            }),
+          ),
+          waitingResultPlayerBuilderProvider.overrideWithValue(
+            (videoId) => AspectRatio(aspectRatio: 16 / 9, child: Text(videoId)),
+          ),
+          mobileBootstrapProvider.overrideWith(
+            (_) async => MobileBootstrap.fromJson(const {}),
+          ),
+        ],
+        child: MaterialApp(
+          locale: fallbackCustomerLocale,
+          supportedLocales: supportedCustomerLocales,
+          localizationsDelegates: const [
+            CustomerLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.light(),
+          home: const WaitingResultScreen(broadcastOnly: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_text('LIVE'), findsOneWidget);
+    expect(_text('งวดปัจจุบัน'), findsOneWidget);
+    expect(_text('หมดเวลาจำหน่ายสลากแล้ว'), findsNothing);
+    expect(_text('dQw4w9WgXcQ'), findsOneWidget);
+    expect(_text('ถ่ายทอดสดย้อนหลัง'), findsOneWidget);
+    expect(_text('งวดย้อนหลัง 3'), findsOneWidget);
+    expect(_text('งวดย้อนหลัง 4'), findsNothing);
 
+    await tester.ensureVisible(_text('งวดย้อนหลัง 2'));
+    await tester.tap(_text('งวดย้อนหลัง 2'));
     expect(
-      waitingResultYoutubeVideoId(
-        live('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
-      ),
-      'dQw4w9WgXcQ',
+      launcher.opened?.toString(),
+      'https://www.youtube.com/watch?v=aaaaaaaaaa2',
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('draw broadcast rejects noncanonical video links', () {
     expect(
-      waitingResultYoutubeVideoId(
-        live('https://www.youtube.com/live/dQw4w9WgXcQ'),
-      ),
-      'dQw4w9WgXcQ',
-    );
-    expect(
-      waitingResultYoutubeVideoId(
-        live('https://example.com/watch?v=dQw4w9WgXcQ'),
-      ),
+      DrawBroadcast.fromJson({
+        'youtube_url': 'https://example.com/watch?v=dQw4w9WgXcQ',
+      }),
       isNull,
     );
   });
@@ -216,6 +285,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          drawBroadcastProvider.overrideWith(
+            (_) async => const DrawBroadcastFeed(),
+          ),
           currentResultProvider.overrideWith((_) async {
             return const RewardResultBundle(
               currentGame: null,
@@ -224,9 +296,9 @@ void main() {
             );
           }),
           mobileBootstrapProvider.overrideWith((_) async {
-            return MobileBootstrap.fromJson(
-              const {'site': <String, dynamic>{}},
-            );
+            return MobileBootstrap.fromJson(const {
+              'site': <String, dynamic>{},
+            });
           }),
         ],
         child: MaterialApp.router(
@@ -284,6 +356,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          drawBroadcastProvider.overrideWith(
+            (_) async => const DrawBroadcastFeed(),
+          ),
           currentResultProvider.overrideWith((_) async {
             return const RewardResultBundle(
               currentGame: null,
@@ -292,9 +367,9 @@ void main() {
             );
           }),
           mobileBootstrapProvider.overrideWith((_) async {
-            return MobileBootstrap.fromJson(
-              const {'site': <String, dynamic>{}},
-            );
+            return MobileBootstrap.fromJson(const {
+              'site': <String, dynamic>{},
+            });
           }),
         ],
         child: MaterialApp.router(
@@ -323,3 +398,16 @@ void main() {
 }
 
 Finder _text(String value) => find.text(value, skipOffstage: false);
+
+class _RecordingLauncher extends CustomerLinkLauncher {
+  Uri? opened;
+
+  @override
+  Future<bool> openExternal(
+    Uri uri, {
+    bool preferSameWindowInLine = false,
+  }) async {
+    opened = uri;
+    return true;
+  }
+}

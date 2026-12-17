@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/i18n/customer_localizations.dart';
+
 class LotteryDigitInputStyle {
   const LotteryDigitInputStyle({
     this.fillColor,
+    this.filledDigitColor,
+    this.filledDigitBorder,
+    this.emptyHint,
+    this.fontSize,
+    this.minHeight,
     this.textColor,
     this.hintColor,
     this.focusedBorderColor,
@@ -20,6 +27,11 @@ class LotteryDigitInputStyle {
   });
 
   final Color? fillColor;
+  final Color? filledDigitColor;
+  final Color? filledDigitBorder;
+  final String? emptyHint;
+  final double? fontSize;
+  final double? minHeight;
   final Color? textColor;
   final Color? hintColor;
   final Color? focusedBorderColor;
@@ -68,54 +80,80 @@ class LotteryDigitInputRow extends StatelessWidget {
     final textColor = style.textColor ?? colorScheme.onSurface;
 
     Widget fieldForIndex(int index) {
-      final field = TextField(
-        controller: controllers[index],
-        readOnly: readOnly,
-        showCursor: !readOnly,
-        enableInteractiveSelection: !readOnly,
-        textAlign: TextAlign.center,
-        keyboardType: TextInputType.number,
-        textInputAction: index == controllers.length - 1
-            ? TextInputAction.search
-            : TextInputAction.next,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(1),
-        ],
-        style: theme.textTheme.titleLarge?.copyWith(
-          color: textColor,
-          fontWeight: style.fontWeight,
-        ),
-        decoration: InputDecoration(
-          hintText: '${index + 1}',
-          hintStyle: TextStyle(
-            color: hintColor,
+      final controller = controllers[index];
+      final styled = style.filledDigitColor != null;
+      Widget input() {
+        final filled = controller.text.isNotEmpty;
+        final side = filled && style.filledDigitBorder != null
+            ? BorderSide(color: style.filledDigitBorder!, width: 2)
+            : enabledBorderSide;
+        return TextField(
+          controller: controller,
+          readOnly: readOnly,
+          showCursor: !readOnly,
+          enableInteractiveSelection: !readOnly,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          textInputAction: styled || index == controllers.length - 1
+              ? TextInputAction.search
+              : TextInputAction.next,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(1),
+          ],
+          textAlignVertical: styled ? TextAlignVertical.center : null,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: style.fontSize,
+            height: styled ? 1.15 : null,
+            color: textColor,
             fontWeight: style.fontWeight,
           ),
-          contentPadding: EdgeInsets.symmetric(vertical: style.verticalPadding),
-          filled: true,
-          fillColor: fillColor,
-          border: _border(style.borderRadius, enabledBorderSide),
-          enabledBorder: _border(style.borderRadius, enabledBorderSide),
-          focusedBorder: _border(
-            style.borderRadius,
-            BorderSide(color: focusedBorderColor, width: 2),
+          decoration: InputDecoration(
+            hintText: style.emptyHint ?? '${index + 1}',
+            isDense: styled,
+            constraints: style.minHeight == null
+                ? null
+                : BoxConstraints(minHeight: style.minHeight!),
+            hintStyle: TextStyle(
+              color: hintColor,
+              fontWeight: style.fontWeight,
+            ),
+            contentPadding: EdgeInsets.symmetric(
+              vertical: style.verticalPadding,
+            ),
+            filled: true,
+            fillColor: filled ? style.filledDigitColor ?? fillColor : fillColor,
+            border: _border(style.borderRadius, side),
+            enabledBorder: _border(style.borderRadius, side),
+            focusedBorder: _border(
+              style.borderRadius,
+              BorderSide(color: focusedBorderColor, width: 2),
+            ),
           ),
-        ),
-        onChanged: (_) {
-          if (readOnly) return;
-          if (controllers[index].text.isNotEmpty &&
-              index < controllers.length - 1) {
-            FocusScope.of(context).nextFocus();
-          }
-        },
-        onTap: onTap,
-        onSubmitted: (_) {
-          if (readOnly) return;
-          if (index == controllers.length - 1) onSubmitted?.call();
-        },
-      );
+          onChanged: (_) {
+            if (readOnly) return;
+            if (controllers[index].text.isNotEmpty &&
+                index < controllers.length - 1) {
+              FocusScope.of(context).nextFocus();
+            }
+          },
+          onTap: onTap,
+          onSubmitted: (_) {
+            if (readOnly) return;
+            if (styled || index == controllers.length - 1) onSubmitted?.call();
+          },
+        );
+      }
 
+      final field = styled
+          ? Semantics(
+              label: context.l10n.lotteryDigitPosition(index + 1),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, _, _) => input(),
+              ),
+            )
+          : input();
       if (style.shadowColor == null || style.shadowBlurRadius <= 0) {
         return field;
       }
@@ -142,9 +180,9 @@ class LotteryDigitInputRow extends StatelessWidget {
           final totalGaps = style.spacing * (controllers.length - 1);
           final rawWidth =
               ((constraints.maxWidth - totalGaps) / controllers.length).clamp(
-            0.0,
-            maxDigitWidth,
-          );
+                0.0,
+                maxDigitWidth,
+              );
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

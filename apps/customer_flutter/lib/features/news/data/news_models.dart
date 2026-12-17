@@ -1,5 +1,40 @@
 import '../../../core/utils/api_payload.dart';
 
+enum NumberMentionSource { creator, news }
+
+class NumberMention {
+  const NumberMention({
+    required this.source,
+    required this.sourceName,
+    required this.numbers,
+  });
+
+  static NumberMention? fromJson(Object? value) {
+    final json = asMap(value);
+    final source = switch (json['source']) {
+      'creator' => NumberMentionSource.creator,
+      'news' => NumberMentionSource.news,
+      _ => null,
+    };
+    final input = json['numbers'];
+    if (source == null || input is! List) return null;
+
+    final pattern = RegExp(r'^(?:[0-9]{2,3}|[0-9]{6})$');
+    final numbers = input.whereType<String>().where(pattern.hasMatch).toSet();
+    if (numbers.isEmpty) return null;
+
+    return NumberMention(
+      source: source,
+      sourceName: _firstString(json, const ['source_name']) ?? '',
+      numbers: numbers.take(6).toList(growable: false),
+    );
+  }
+
+  final NumberMentionSource source;
+  final String sourceName;
+  final List<String> numbers;
+}
+
 class NewsPage {
   const NewsPage({
     required this.items,
@@ -12,10 +47,12 @@ class NewsPage {
     String Function(String value) resolveAssetUrl = _identity,
   }) {
     final meta = _newsPageMeta(json);
-    final nextCursor = _firstString(
-      meta,
-      const ['next_cursor', 'nextCursor', 'cursor', 'next'],
-    );
+    final nextCursor = _firstString(meta, const [
+      'next_cursor',
+      'nextCursor',
+      'cursor',
+      'next',
+    ]);
     return NewsPage(
       items: _newsRows(json)
           .map(
@@ -23,11 +60,14 @@ class NewsPage {
           )
           .toList(growable: false),
       nextCursor: nextCursor,
-      hasMore: _boolValue(
-            _firstValue(
-              meta,
-              const ['has_more', 'hasMore', 'has_next_page', 'hasNextPage'],
-            ),
+      hasMore:
+          _boolValue(
+            _firstValue(meta, const [
+              'has_more',
+              'hasMore',
+              'has_next_page',
+              'hasNextPage',
+            ]),
           ) &&
           nextCursor != null &&
           nextCursor.isNotEmpty,
@@ -51,6 +91,7 @@ class NewsItem {
     required this.publishedAt,
     this.detailImageUrl = '',
     this.displayEndAt,
+    this.numberMention,
   });
 
   factory NewsItem.fromJson(
@@ -58,7 +99,8 @@ class NewsItem {
     String Function(String value) resolveAssetUrl = _identity,
   }) {
     final payload = _unwrapNewsItem(json);
-    final coverUrl = _firstNewsString(
+    final coverUrl =
+        _firstNewsString(
           payload,
           const [
             'image_thumb_url',
@@ -83,7 +125,8 @@ class NewsItem {
           nestedValueKeys: _newsThumbnailValueKeys,
         ) ??
         '';
-    final detailImageUrl = _firstNewsString(
+    final detailImageUrl =
+        _firstNewsString(
           payload,
           const [
             'image_full_url',
@@ -110,7 +153,8 @@ class NewsItem {
         '';
 
     return NewsItem(
-      id: _firstString(payload, const [
+      id:
+          _firstString(payload, const [
             'id',
             'news_id',
             'newsId',
@@ -118,46 +162,45 @@ class NewsItem {
             'announcementId',
           ]) ??
           '',
-      title: _firstNewsString(
+      title:
+          _firstNewsString(
             payload,
             const ['title', 'headline', 'name'],
             nestedKeys: const ['seo', 'metadata', 'meta'],
             nestedValueKeys: const ['title', 'headline', 'name'],
           ) ??
           '',
-      summary: _firstString(
-            payload,
-            const [
-              'detail',
-              'summary',
-              'description',
-              'excerpt',
-              'short_description',
-              'shortDescription',
-            ],
-          ) ??
+      summary:
+          _firstString(payload, const [
+            'detail',
+            'summary',
+            'description',
+            'excerpt',
+            'short_description',
+            'shortDescription',
+          ]) ??
           '',
-      body: _firstString(
-            payload,
-            const [
-              'body',
-              'content',
-              'html',
-              'article',
-              'detail',
-              'summary',
-              'description',
-            ],
-          ) ??
+      body:
+          _firstString(payload, const [
+            'body',
+            'content',
+            'html',
+            'article',
+            'detail',
+            'summary',
+            'description',
+          ]) ??
           '',
-      slug: _firstNewsString(
+      slug:
+          _firstNewsString(
             payload,
             const ['slug', 'news_slug', 'newsSlug', 'permalink'],
             nestedKeys: const ['seo', 'target', 'link', 'links', 'metadata'],
             nestedValueKeys: const ['slug', 'newsSlug', 'path', 'permalink'],
           ) ??
           '',
-      url: _firstNewsString(
+      url:
+          _firstNewsString(
             payload,
             const [
               'url',
@@ -217,6 +260,9 @@ class NewsItem {
         'display_end_at',
         'displayEndAt',
       ]),
+      numberMention: NumberMention.fromJson(
+        asMap(payload['metadata'])['number_mentions'],
+      ),
     );
   }
 
@@ -230,6 +276,7 @@ class NewsItem {
   final String detailImageUrl;
   final Object? publishedAt;
   final Object? displayEndAt;
+  final NumberMention? numberMention;
 }
 
 String _identity(String value) => value;

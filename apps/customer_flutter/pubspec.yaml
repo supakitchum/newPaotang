@@ -62,6 +62,7 @@ flutter:
     - assets/images/splash/
     - assets/images/affiliate/tiers/
     - assets/images/banks/
+    - assets/images/home/siamblend/
     - assets/images/social/
     - assets/images/topup/
   fonts:

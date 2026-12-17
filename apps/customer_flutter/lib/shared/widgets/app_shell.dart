@@ -348,7 +348,7 @@ class _AppShellBottomNavOverlay extends StatelessWidget {
     final navigation =
         bottomNavigation ??
         (showBottomNavigation
-            ? _CustomerBottomNav(currentPath: currentPath)
+            ? CustomerBottomNav(currentPath: currentPath)
             : null);
     if (navigation == null) return child;
     return SizedBox.expand(
@@ -663,8 +663,10 @@ class _HeroCircleButton extends StatelessWidget {
   }
 }
 
-class _CustomerBottomNav extends ConsumerWidget {
-  const _CustomerBottomNav({this.currentPath});
+class CustomerBottomNav extends ConsumerWidget {
+  const CustomerBottomNav({super.key, this.currentPath, this.compact = false});
+
+  final bool compact;
 
   final String? currentPath;
 
@@ -700,6 +702,54 @@ class _CustomerBottomNav extends ConsumerWidget {
         .toList(growable: false);
     final l10n = context.l10n;
     final primary = Theme.of(context).colorScheme.primary;
+
+    if (compact) {
+      final wide = MediaQuery.sizeOf(context).width >= 960;
+      return DecoratedBox(
+        key: bottomNavKey,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(wide ? 0 : 21),
+          ),
+          border: const Border(top: BorderSide(color: Color(0xffdce6f4))),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0c092653),
+              blurRadius: 18,
+              offset: Offset(0, -3),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 940,
+                minHeight: wide ? 76 : 72,
+              ),
+              child: Row(
+                children: [
+                  for (final item in visibleItems)
+                    Expanded(
+                      child: _CompactNavButton(
+                        icon: item.icon,
+                        label: item.label(l10n),
+                        selected: _isSelected(item, location),
+                        onTap: () {
+                          if (item.path != location) context.go(item.path);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -789,6 +839,61 @@ class _CustomerBottomNav extends ConsumerWidget {
     ];
     return homePrefixes.any(
       (prefix) => location == prefix || location.startsWith('$prefix/'),
+    );
+  }
+}
+
+class _CompactNavButton extends StatelessWidget {
+  const _CompactNavButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? const Color(0xff0b3f82) : const Color(0xff566b88);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 52,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: selected ? const Color(0xffe7f0ff) : null,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(icon, color: color, size: 22),
+                ),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 13,
+                    height: 1.25,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
