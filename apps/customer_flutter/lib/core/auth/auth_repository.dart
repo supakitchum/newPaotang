@@ -245,6 +245,7 @@ class AuthRepository {
           ? (_tokenStore.customerId?.trim() ?? '')
           : parsed.customerId,
       preferredLocale: parsed.preferredLocale,
+      isStoreReviewAccount: parsed.isStoreReviewAccount,
     );
     await _saveSession(session);
     return session;
@@ -735,6 +736,7 @@ class CustomerSession {
     required this.pinSetupRequired,
     required this.customerId,
     this.preferredLocale = '',
+    this.isStoreReviewAccount = false,
   });
 
   final String sessionId;
@@ -744,6 +746,7 @@ class CustomerSession {
   final bool pinSetupRequired;
   final String customerId;
   final String preferredLocale;
+  final bool isStoreReviewAccount;
 
   factory CustomerSession.fromJson(Map<String, dynamic> json) {
     final payload = _authPayload(json, const [
@@ -766,6 +769,10 @@ class CustomerSession {
         _truthy(customer['pin_setup_required']) ||
         _truthy(customer['pinSetupRequired']);
     return CustomerSession(
+      isStoreReviewAccount:
+          _truthy(payload['store_review_account']) ||
+          _truthy(user['store_review_account']) ||
+          _truthy(customer['store_review_account']),
       sessionId: _firstString([payload['session_id'], payload['sessionId']]),
       accessToken: _firstString([
         payload['access_token'],
@@ -890,6 +897,7 @@ class CustomerAuthIdentity {
     required this.pinRequired,
     required this.pinSetupRequired,
     required this.preferredLocale,
+    this.isStoreReviewAccount = false,
   });
 
   factory CustomerAuthIdentity.fromJson(Map<String, dynamic> json) {
@@ -921,6 +929,7 @@ class CustomerAuthIdentity {
       payload['requiresPin'],
     ]);
     return CustomerAuthIdentity(
+      isStoreReviewAccount: _truthy(payload['store_review_account']),
       customerId: _firstString([
         payload['id'],
         payload['customer_id'],
@@ -944,6 +953,7 @@ class CustomerAuthIdentity {
   final bool pinRequired;
   final bool pinSetupRequired;
   final String preferredLocale;
+  final bool isStoreReviewAccount;
 }
 
 class PinStatus {

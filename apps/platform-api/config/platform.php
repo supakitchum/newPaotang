@@ -2,6 +2,15 @@
 
 return [
     'api_version' => 'v1',
+    'store_review' => [
+        'enabled' => env('CUSTOMER_STORE_REVIEW_ENABLED', false),
+        'tenant_id' => env('CUSTOMER_STORE_REVIEW_TENANT_ID', ''),
+        'customer_id' => env('CUSTOMER_STORE_REVIEW_CUSTOMER_ID', ''),
+        'phone' => env('CUSTOMER_STORE_REVIEW_PHONE', ''),
+        'sandbox_enabled' => env('CUSTOMER_STORE_REVIEW_SANDBOX_ENABLED', false),
+        'account_sandbox_enabled' => env('CUSTOMER_STORE_REVIEW_ACCOUNT_SANDBOX_ENABLED', false),
+        'feature_sandbox_enabled' => env('CUSTOMER_STORE_REVIEW_FEATURE_SANDBOX_ENABLED', false),
+    ],
     'tenant_resolution' => [
         'active_partner_status' => 'active',
         'active_tenant_status' => 'active',
@@ -83,6 +92,8 @@ return [
         'provider_exchange_enabled' => env('LINE_LOGIN_PROVIDER_EXCHANGE_ENABLED', false),
     ],
     'social_auth' => [
+        'apple_retain_revocation_tokens' => env('APPLE_RETAIN_REVOCATION_TOKENS', false),
+        'apple_retain_revocation_token_tenants' => array_values(array_filter(array_map('trim', explode(',', (string) env('APPLE_RETAIN_REVOCATION_TOKEN_TENANTS', ''))))),
         'http_timeout_seconds' => max(1, (int) env('SOCIAL_AUTH_HTTP_TIMEOUT_SECONDS', 10)),
         'google' => [
             'authorize_url' => env('GOOGLE_OAUTH_AUTHORIZE_URL', 'https://accounts.google.com/o/oauth2/v2/auth'),
@@ -91,6 +102,7 @@ return [
             'keys_url' => env('GOOGLE_OAUTH_KEYS_URL', 'https://www.googleapis.com/oauth2/v3/certs'),
         ],
         'apple' => [
+            'revoke_url' => env('APPLE_OAUTH_REVOKE_URL', 'https://appleid.apple.com/auth/revoke'),
             'authorize_url' => env('APPLE_OAUTH_AUTHORIZE_URL', 'https://appleid.apple.com/auth/authorize'),
             'token_url' => env('APPLE_OAUTH_TOKEN_URL', 'https://appleid.apple.com/auth/token'),
             'keys_url' => env('APPLE_OAUTH_KEYS_URL', 'https://appleid.apple.com/auth/keys'),

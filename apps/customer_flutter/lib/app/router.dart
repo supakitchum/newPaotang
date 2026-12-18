@@ -20,6 +20,7 @@ import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/register_otp_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/content/presentation/info_pages.dart';
+import '../features/content/presentation/account_deletion_info_screen.dart';
 import '../features/creators/presentation/creators_screen.dart';
 import '../features/dreams/presentation/dreams_screen.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -555,6 +556,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/privacy',
         builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/account-deletion',
+        builder: (context, state) => const AccountDeletionInfoScreen(),
       ),
       GoRoute(
         path: '/term-reward',

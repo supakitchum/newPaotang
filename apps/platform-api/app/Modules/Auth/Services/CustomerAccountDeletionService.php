@@ -266,6 +266,8 @@ class CustomerAccountDeletionService
                 'tenant_id' => $context->tenantId(),
                 'customer_id' => $context->customerId(),
                 'status' => 'pending',
+                'erasure_policy_version' => ((bool) config('support.account_erasure_enabled', false) ||
+                    in_array($context->tenantId(), (array) config('support.account_erasure_tenants', []), true)) ? 1 : 0,
                 'reason_code' => $reasonCode,
                 'reason_detail' => $reasonDetail !== '' ? $reasonDetail : null,
                 'idempotency_key' => $idempotencyKey,
@@ -299,7 +301,7 @@ class CustomerAccountDeletionService
             return $pinResult;
         }
 
-        $request = DB::transaction(function () use ($context): ?CustomerAccountDeletionRequest {
+        $request = DB::transaction(function () use ($context): CustomerAccountDeletionRequest|false|null {
             $request = CustomerAccountDeletionRequest::query()
                 ->where('tenant_id', $context->tenantId())
                 ->where('customer_id', $context->customerId())
@@ -308,6 +310,12 @@ class CustomerAccountDeletionService
                 ->first();
             if ($request === null) {
                 return null;
+            }
+            if ((int) $request->erasure_policy_version === 1 && $request->scheduled_for->isPast()) {
+                // Once the seven-day consent deadline passes, an external
+                // processor may already have erased data. Do not imply that
+                // cancelling can restore those irreversible changes.
+                return false;
             }
             $request->forceFill([
                 'status' => 'cancelled',
@@ -320,6 +328,7 @@ class CustomerAccountDeletionService
         if ($request === null) {
             return ['error' => 'deletion_request_not_found'];
         }
+        if ($request === false) return ['error' => 'account_deletion_in_progress'];
         $this->notify($request, 'account.deletion.cancelled');
 
         return ['resource' => $this->resource($request)];
@@ -327,6 +336,11 @@ class CustomerAccountDeletionService
 
     public function processDue(int $limit = 100): array
     {
+        if (Schema::hasColumn('customers', 'phone_reuse_digest')) {
+            Customer::query()->where('status', 'deleted')->whereNotNull('personal_data_erased_at')
+                ->whereNotNull('phone_reuse_digest')->where('phone_reuse_after', '<=', now())
+                ->update(['phone_reuse_digest' => null]);
+        }
         $selected = CustomerAccountDeletionRequest::query()
             ->whereIn('status', self::OPEN_STATUSES)
             ->where('scheduled_for', '<=', now())
@@ -335,14 +349,25 @@ class CustomerAccountDeletionService
             ->pluck('id');
         $completed = 0;
         $blocked = 0;
+        $retrying = 0;
 
         foreach ($selected as $id) {
-            $result = $this->finalize((string) $id);
+            try {
+                $result = $this->finalize((string) $id);
+            } catch (\Throwable $error) {
+                \Illuminate\Support\Facades\Log::warning('customer_data_erasure_retry', [
+                    'request_id' => (string) $id, 'exception_type' => $error::class,
+                ]);
+                $retrying++;
+                continue;
+            }
             $completed += $result === 'completed' ? 1 : 0;
             $blocked += $result === 'blocked' ? 1 : 0;
         }
 
-        return ['selected' => $selected->count(), 'completed' => $completed, 'blocked' => $blocked];
+        $summary = ['selected' => $selected->count(), 'completed' => $completed, 'blocked' => $blocked];
+        if ($retrying > 0) $summary['retrying'] = $retrying;
+        return $summary;
     }
 
     public function sendDueReminders(int $limit = 100): int
@@ -382,6 +407,13 @@ class CustomerAccountDeletionService
             }
 
             $now = now();
+            $erasureCustomer = null;
+            if ((int) $request->erasure_policy_version === 1) {
+                $erasureCustomer = Customer::query()->where('tenant_id', $request->tenant_id)
+                    ->whereKey($request->customer_id)->lockForUpdate()->firstOrFail();
+                app(AppleUserTokenService::class)->revokeCustomer((string) $request->tenant_id, (string) $request->customer_id);
+                app(CustomerSupportDataErasureService::class)->erase($request);
+            }
             Customer::query()
                 ->where('tenant_id', $request->tenant_id)
                 ->whereKey($request->customer_id)
@@ -404,6 +436,10 @@ class CustomerAccountDeletionService
                     ->where('customer_id', $request->customer_id)->delete();
             }
             $this->revokeCredentials((string) $request->tenant_id, (string) $request->customer_id, $now);
+            if ($erasureCustomer instanceof Customer) {
+                $erasureCustomer->refresh();
+                app(CustomerPersonalDataErasureService::class)->erase($erasureCustomer, $request);
+            }
             $request->forceFill([
                 'status' => 'completed',
                 'completed_at' => $now,
@@ -415,7 +451,8 @@ class CustomerAccountDeletionService
             return 'completed';
         });
 
-        if ($notification instanceof CustomerAccountDeletionRequest) {
+        if ($notification instanceof CustomerAccountDeletionRequest &&
+            ! ($result === 'completed' && (int) $notification->erasure_policy_version === 1)) {
             $this->notify(
                 $notification,
                 $result === 'completed' ? 'account.deletion.completed' : 'account.deletion.blocked',
@@ -534,6 +571,29 @@ class CustomerAccountDeletionService
             'completed_at' => $request->completed_at?->toISOString(),
             'phone_reuse_after' => $request->completed_at?->copy()->addDays(self::PHONE_REUSE_DAYS)->toISOString(),
             'read_only' => in_array((string) $request->status, self::OPEN_STATUSES, true),
+            ...((int) $request->erasure_policy_version === 1 ? [
+                'receipt_proof' => $this->receiptProof($request),
+            ] : []),
+        ];
+    }
+
+    private function receiptProof(CustomerAccountDeletionRequest $request): string
+    {
+        // A domain-separated 256-bit proof. Never a session credential, never
+        // placed in URLs, logs or external messages. Only status is disclosed.
+        return hash_hmac('sha256', 'account-deletion-receipt:'.$request->tenant_id.':'.$request->id, (string) config('app.key'));
+    }
+
+    public function receipt(string $tenantId, string $requestId, string $proof): ?array
+    {
+        if (! preg_match('/^cad_[A-Za-z0-9]{12,26}$/', $requestId) || ! preg_match('/^[a-f0-9]{64}$/', $proof)) return null;
+        $request = CustomerAccountDeletionRequest::query()->where('tenant_id', $tenantId)->whereKey($requestId)
+            ->where('erasure_policy_version', 1)->first();
+        if ($request === null || ! hash_equals($this->receiptProof($request), $proof)) return null;
+        return [
+            'status' => (string) $request->status,
+            'scheduled_for' => $request->scheduled_for?->toISOString(),
+            'completed_at' => $request->completed_at?->toISOString(),
         ];
     }
 

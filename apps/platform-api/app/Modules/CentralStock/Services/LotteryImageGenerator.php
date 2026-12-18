@@ -16,6 +16,7 @@ class LotteryImageGenerator
 {
     public const SET_TYPES = ['odd', 'even', 'charity'];
     public const LAYOUT_SETTING_KEY = 'lottery_image_layout';
+    public const LEGACY_LAYOUT_SETTING_KEY = 'lottery_image_layout_legacy_v1';
     private const DESIGN_WIDTH = 500;
     private const DESIGN_HEIGHT = 280;
     private const DEFAULT_LAYOUT = [
@@ -36,6 +37,26 @@ class LotteryImageGenerator
         'logo_num_set' => ['x' => 80, 'y' => 155, 'width' => 70, 'height' => null],
         'logo_bottom' => ['x' => 245, 'y' => 90, 'width' => 200, 'height' => null],
         'logo_qr' => ['x' => 195, 'y' => 65, 'width' => 55, 'height' => null],
+        'right_sidebar' => ['x' => 440, 'y' => 0, 'width' => 70, 'height' => null, 'rotate' => 90],
+    ];
+    private const LEGACY_LAYOUT = [
+        'beside' => ['x' => 1, 'y' => 1, 'width' => 214, 'height' => 1372],
+        'emoji_1' => ['x' => 192, 'y' => 96, 'width' => 24, 'height' => null],
+        'emoji_2' => ['x' => 220, 'y' => 96, 'width' => 24, 'height' => null],
+        'emoji_3' => ['x' => 192, 'y' => 119, 'width' => 24, 'height' => null],
+        'emoji_4' => ['x' => 220, 'y' => 119, 'width' => 24, 'height' => null],
+        'number_digits' => ['x' => 257, 'y' => 23, 'width' => 25, 'height' => 20, 'gap' => 30],
+        'text_eng' => ['x' => 258, 'y' => 50, 'width' => 12, 'height' => 7, 'gap' => 30],
+        'thai_text' => ['x' => 446, 'y' => 20, 'size' => 23, 'angle' => 90, 'align' => 'right', 'valign' => 'top'],
+        'num_set_center_left' => ['x' => 296, 'y' => 67, 'width' => 50, 'height' => 46],
+        'num_set_center_right' => ['x' => 326, 'y' => 67, 'width' => 50, 'height' => 46],
+        'num_set_right_left' => ['x' => 393, 'y' => 117, 'width' => 22, 'height' => 22],
+        'num_set_right_right' => ['x' => 411, 'y' => 117, 'width' => 22, 'height' => 22],
+        'num_set_bottom_left' => ['x' => 93, 'y' => 163, 'width' => 25, 'height' => 25],
+        'num_set_bottom_right' => ['x' => 110, 'y' => 163, 'width' => 25, 'height' => 25],
+        'logo_num_set' => ['x' => 80, 'y' => 155, 'width' => 70, 'height' => null],
+        'logo_bottom' => ['x' => 248, 'y' => 85, 'width' => 190, 'height' => null],
+        'logo_qr' => ['x' => 200, 'y' => 56, 'width' => 45, 'height' => null],
         'right_sidebar' => ['x' => 440, 'y' => 0, 'width' => 70, 'height' => null, 'rotate' => 90],
     ];
 
@@ -162,7 +183,17 @@ class LotteryImageGenerator
      */
     public static function defaultLayout(): array
     {
-        return self::DEFAULT_LAYOUT;
+        return self::usesLegacyProfile() ? self::LEGACY_LAYOUT : self::DEFAULT_LAYOUT;
+    }
+
+    public static function usesLegacyProfile(): bool
+    {
+        return config('lottery_images.render_profile', 'standard') === 'legacy-v1';
+    }
+
+    public function layoutSettingKey(): string
+    {
+        return self::usesLegacyProfile() ? self::LEGACY_LAYOUT_SETTING_KEY : self::LAYOUT_SETTING_KEY;
     }
 
     /**
@@ -189,6 +220,9 @@ class LotteryImageGenerator
     private function renderTicketImage(StockItem $stock, ?LocalStockItem $localStock, ?PartnerLotteryBrandingAssetSet $assetSet, string $variant, ?array $layoutOverride = null, bool $soldWatermark = false): string
     {
         $this->assertGdWebpRuntime();
+        if (self::usesLegacyProfile()) {
+            return $this->renderLegacyTicketImage($stock, $localStock, $assetSet, $variant, $layoutOverride, $soldWatermark);
+        }
         [$width, $height, $quality] = $this->variantSpec($variant);
         $layout = $this->layout($layoutOverride);
 
@@ -215,6 +249,68 @@ class LotteryImageGenerator
             return $this->encodeWebp($canvas, $quality);
         } finally {
             imagedestroy($canvas);
+        }
+    }
+
+    private function renderLegacyTicketImage(StockItem $stock, ?LocalStockItem $localStock, ?PartnerLotteryBrandingAssetSet $assetSet, string $variant, ?array $layoutOverride, bool $soldWatermark): string
+    {
+        [$outputWidth, , $quality] = $this->variantSpec($variant);
+        if ($variant === 'full') {
+            $outputWidth = max(1, (int) config('lottery_images.legacy_full_width', 450));
+            $quality = min(100, max(0, (int) config('lottery_images.legacy_full_quality', 65)));
+        }
+        $layout = $this->layout($layoutOverride);
+        $row = LotteryImageBackgroundAssetSet::query()
+            ->where('game_id', $stock->game_id)
+            ->where('version', $stock->background_asset_version)
+            ->where('set_type', $stock->background_set_type)
+            ->where('position', $stock->background_asset_index)
+            ->where('status', 'ready')
+            ->first();
+        $path = $row === null
+            ? $this->backgroundPath((string) $stock->game_id, (string) $stock->background_asset_version, (string) $stock->background_set_type, (int) $stock->background_asset_index)
+            : 'storage://'.($this->backgroundStorageDriver($row) === null ? '' : $this->backgroundStorageDriver($row).':').$row->source_storage_path;
+        $source = $path === null ? null : $this->loadImageFile($path);
+        if ($source === null) {
+            throw new RuntimeException('background_source_not_ready:'.(string) $stock->background_set_type);
+        }
+        $canvas = null;
+        $output = null;
+        try {
+            // UploadImage inserts the native-size beside strip before resizing the original background.
+            $beside = $this->deterministicSystemAsset('beside', $this->renderSeed($stock), ['png']);
+            if ($beside !== null) {
+                $slot = $layout['beside'];
+                $this->drawLocalAsset($source, $beside, (int) $slot['x'], (int) $slot['y'], (int) $slot['width'], (int) $slot['height'], true);
+            }
+            $width = self::DESIGN_WIDTH;
+            $height = max(1, (int) round(imagesy($source) * $width / imagesx($source)));
+            if ($height > 2000) {
+                throw new RuntimeException('background_source_aspect_ratio_invalid');
+            }
+            $canvas = imagecreatetruecolor($width, $height);
+            $this->copyStretch($source, $canvas, 0, 0, $width, $height);
+            $this->drawBaseTicket($canvas, $stock, $width, $height, $layout, false);
+            if ($localStock !== null && $assetSet !== null) {
+                $this->drawPartnerBranding($canvas, $localStock, $assetSet, $width, $height, $layout);
+            }
+            if ($soldWatermark) {
+                $this->drawSoldWatermark($canvas, $width, $height);
+            }
+            $outputWidth = min($width, $outputWidth);
+            $outputHeight = max(1, (int) round($height * $outputWidth / $width));
+            $output = imagecreatetruecolor($outputWidth, $outputHeight);
+            $this->copyStretch($canvas, $output, 0, 0, $outputWidth, $outputHeight);
+
+            return $this->encodeWebp($output, $quality);
+        } finally {
+            imagedestroy($source);
+            if ($canvas !== null) {
+                imagedestroy($canvas);
+            }
+            if ($output !== null) {
+                imagedestroy($output);
+            }
         }
     }
 
@@ -278,10 +374,12 @@ class LotteryImageGenerator
     /**
      * @param array<string, array<string, int|string|null>> $layout
      */
-    private function drawBaseTicket(mixed $canvas, StockItem $stock, int $width, int $height, array $layout): void
+    private function drawBaseTicket(mixed $canvas, StockItem $stock, int $width, int $height, array $layout, bool $includeBeside = true): void
     {
         $seed = $this->renderSeed($stock);
-        $this->drawBeside($canvas, $seed, $width, $height, $layout);
+        if ($includeBeside) {
+            $this->drawBeside($canvas, $seed, $width, $height, $layout);
+        }
         $this->drawEmojiSlots($canvas, $seed, $width, $height, $layout);
         $digits = $this->normalizedTicketNumber((string) $stock->full_number);
         $this->drawLotteryDigits($canvas, $digits, $width, $height, $layout);
@@ -428,7 +526,9 @@ class LotteryImageGenerator
         $color = imagecolorallocate($canvas, 73, 43, 47);
 
         if ($font !== null && function_exists('imagettftext')) {
-            $fontSize = max(8, $this->sy((int) $slot['size'], $height));
+            $fontSize = self::usesLegacyProfile()
+                ? max(1, (int) ceil((int) $slot['size'] * .75))
+                : max(8, $this->sy((int) $slot['size'], $height));
             $angle = (int) $slot['angle'];
             [$x, $y] = $this->alignedTextPoint(
                 $fontSize,
@@ -548,7 +648,7 @@ class LotteryImageGenerator
         }
 
         $value = PlatformSystemSetting::query()
-            ->where('key', self::LAYOUT_SETTING_KEY)
+            ->where('key', $this->layoutSettingKey())
             ->where('status', 'active')
             ->value('value_json');
 
@@ -568,9 +668,9 @@ class LotteryImageGenerator
      */
     private function mergeLayout(array $layout): array
     {
-        $merged = self::DEFAULT_LAYOUT;
+        $merged = self::defaultLayout();
 
-        foreach (self::DEFAULT_LAYOUT as $slotKey => $defaults) {
+        foreach (self::defaultLayout() as $slotKey => $defaults) {
             $input = is_array($layout[$slotKey] ?? null) ? $layout[$slotKey] : [];
 
             foreach ($defaults as $field => $default) {
@@ -599,6 +699,17 @@ class LotteryImageGenerator
     {
         if (! function_exists('imagettfbbox')) {
             return [$anchorX, $anchorY];
+        }
+
+        if (self::usesLegacyProfile() && $align === 'right' && $valign === 'top') {
+            $box = imagettfbbox($fontSize, 0, $font, $text);
+            if (is_array($box)) {
+                $angle = -deg2rad($angle);
+                $x = cos($angle) * $box[4] - sin($angle) * $box[5];
+                $y = sin($angle) * $box[4] + cos($angle) * $box[5];
+
+                return [(int) ($anchorX - $x), (int) ($anchorY - $y)];
+            }
         }
 
         $box = imagettfbbox($fontSize, $angle, $font, $text);
@@ -861,6 +972,10 @@ class LotteryImageGenerator
 
     private function sy(int $value, int $height): int
     {
+        if (self::usesLegacyProfile()) {
+            return $value;
+        }
+
         return (int) round($value * $height / self::DESIGN_HEIGHT);
     }
 

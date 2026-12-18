@@ -80,6 +80,11 @@ class CustomerSessionResolver
             return null;
         }
 
+        $review = app(StoreReviewAccount::class);
+        if ($review->isDedicated($customer) && ! $review->matches($customer)) {
+            return null;
+        }
+
         CustomerAuthSession::query()->where('id', $session->id)->update([
             'last_used_at' => now(),
             'updated_at' => now(),

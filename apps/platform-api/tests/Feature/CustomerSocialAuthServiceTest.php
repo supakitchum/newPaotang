@@ -102,6 +102,7 @@ class CustomerSocialAuthServiceTest extends TestCase
 
     public function test_native_google_login_verifies_signed_id_token(): void
     {
+        config(['platform.social_auth.apple_retain_revocation_tokens' => true]);
         $this->seedTenant('social-store.test');
         $this->seedProvider('google');
         $credential = $this->signedAppleToken([
@@ -713,6 +714,41 @@ class CustomerSocialAuthServiceTest extends TestCase
             ->assertJsonPath('error.code', 'provider_exchange_failed');
 
         Http::assertNotSent(fn ($request): bool => $request->url() === 'https://appleid.apple.com/auth/token');
+    }
+
+    public function test_native_only_apple_key_retains_encrypted_revocable_token_without_enabling_web_provider(): void
+    {
+        $this->seedTenant('social-store.test');
+        $this->seedProvider('apple');
+        $this->seedAppleClientSecretKey();
+        DB::table('tenant_social_auth_providers')->where('provider', 'apple')->update([
+            'status' => 'inactive', 'metadata_json' => json_encode(['native_enabled' => true]),
+        ]);
+        config(['platform.social_auth.apple_retain_revocation_token_tenants' => ['ten_social']]);
+        $nonce = 'unit-test-native-revocation-nonce';
+        $credential = $this->signedAppleToken([
+            'sub' => 'native-revocation-test-user', 'iss' => 'https://appleid.apple.com', 'aud' => 'com.siamblend',
+            'iat' => time(), 'exp' => time() + 600, 'nonce' => hash('sha256', $nonce),
+        ]);
+        Http::fake([
+            'https://appleid.apple.com/auth/keys' => Http::response($credential['keys']),
+            'https://appleid.apple.com/auth/token' => Http::response([
+                'id_token' => $credential['token'], 'refresh_token' => 'unit-test-revocable-token',
+            ]),
+        ]);
+        $response = $this->postJson('http://social-store.test/api/v1/customer/auth/apple/native', [
+            'identity_token' => $credential['token'], 'authorization_code' => 'unit-test-auth-code',
+            'nonce' => $nonce, 'purpose' => 'login',
+        ])->assertOk()->assertJsonPath('social_link_required', true);
+        $this->assertStringNotContainsString('unit-test-revocable-token', $response->getContent());
+        $link = DB::table('customer_line_link_tokens')->where('line_user_id', 'apple:native-revocation-test-user')->first();
+        $metadata = json_decode($link->metadata_json, true);
+        $cipher = $metadata['profile']['_apple_user_token_encrypted'] ?? null;
+        $this->assertIsString($cipher);
+        $this->assertSame('unit-test-revocable-token', json_decode(Crypt::decryptString($cipher), true)['token']);
+        $this->assertStringNotContainsString('unit-test-revocable-token', $link->metadata_json);
+        Http::assertSent(fn ($http) => $http->url() === 'https://appleid.apple.com/auth/token' && $http['client_id'] === 'com.siamblend');
+        $this->assertNull(app(TenantSocialAuthService::class)->activeProvider('ten_social', 'apple'));
     }
 
     public function test_facebook_login_and_callback_exchange_use_tenant_credentials(): void

@@ -76,6 +76,14 @@ spec:
           command:
             - php-fpm
             - -F
+          # The review account and tenant allowlists stay in runtime configuration.
+          env:
+            - name: CUSTOMER_STORE_REVIEW_SANDBOX_ENABLED
+              value: "true"
+            - name: CUSTOMER_STORE_REVIEW_ACCOUNT_SANDBOX_ENABLED
+              value: "true"
+            - name: CUSTOMER_STORE_REVIEW_FEATURE_SANDBOX_ENABLED
+              value: "true"
           envFrom:
             - configMapRef:
                 name: newpaotang-platform-config

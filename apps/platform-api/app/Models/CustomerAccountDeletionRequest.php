@@ -31,6 +31,7 @@ class CustomerAccountDeletionRequest extends BaseModel
         'completed_at',
         'blockers_json',
         'identity_snapshot_json',
+        'erasure_policy_version',
         'created_at',
         'updated_at',
     ];
@@ -47,6 +48,7 @@ class CustomerAccountDeletionRequest extends BaseModel
         'completed_at' => 'datetime',
         'blockers_json' => 'array',
         'identity_snapshot_json' => 'encrypted:array',
+        'erasure_policy_version' => 'integer',
     ];
 
     protected $hidden = ['identity_snapshot_json', 'payload_hash', 'idempotency_key'];

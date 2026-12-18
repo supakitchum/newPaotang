@@ -456,6 +456,7 @@ class CustomerAuthController extends Controller
             'storage_unavailable' => ApiErrorResponse::make($request, 503, 'sms_otp_storage_not_ready', $result['message'] ?? 'SMS OTP storage is not ready.', $result['details'] ?? []),
             'login_otp_challenge_invalid' => ApiErrorResponse::make($request, $result['status'] ?? 422, 'login_otp_challenge_invalid', $result['message'] ?? 'The login OTP challenge is invalid or expired.'),
             'login_otp_phone_missing' => ApiErrorResponse::make($request, $result['status'] ?? 409, 'login_otp_phone_missing', $result['message'] ?? 'This account cannot receive a login OTP.'),
+            'login_password_required' => ApiErrorResponse::make($request, 409, 'login_password_required', 'Use the dedicated account password to sign in. No SMS is sent.'),
             'pin_reset_not_verified' => ApiErrorResponse::make($request, 403, 'pin_reset_not_verified', 'Please verify the account password before resetting PIN.'),
             default => response()->json($result['resource'] ?? [], $result['status'] ?? $defaultStatus),
         };

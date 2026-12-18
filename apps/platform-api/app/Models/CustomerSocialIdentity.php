@@ -35,6 +35,8 @@ class CustomerSocialIdentity extends BaseModel
         'metadata_json' => 'array',
     ];
 
+    protected $hidden = ['metadata_json'];
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'customer_id');

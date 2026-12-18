@@ -9,6 +9,7 @@ use App\Console\Commands\ExpireTopupPaymentsCommand;
 use App\Console\Commands\LotteryImageReadinessCommand;
 use App\Console\Commands\PlatformAlertsCheckCommand;
 use App\Console\Commands\PlatformAboutCommand;
+use App\Console\Commands\ProvisionStoreReviewAccountCommand;
 use App\Console\Commands\PlatformCloudflareReadinessCommand;
 use App\Console\Commands\PlatformMigrationRehearsalCommand;
 use App\Console\Commands\PlatformObservabilityReportCommand;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         PlatformAboutCommand::class,
+        ProvisionStoreReviewAccountCommand::class,
         PlatformSmokeCommand::class,
         PlatformObservabilityReportCommand::class,
         PlatformAlertsCheckCommand::class,

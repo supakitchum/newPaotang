@@ -381,6 +381,12 @@ const customerFeatureRoutes = <CustomerFeatureRoute>[
     public: true,
   ),
   CustomerFeatureRoute(
+    path: '/account-deletion',
+    key: 'account_deletion_info',
+    group: CustomerFeatureGroup.content,
+    public: true,
+  ),
+  CustomerFeatureRoute(
     path: '/term-reward',
     key: 'term_reward',
     group: CustomerFeatureGroup.content,

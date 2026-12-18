@@ -23,6 +23,20 @@ class CustomerAccountDeletionController extends Controller
             : response()->json($this->deletions->status($context));
     }
 
+    public function receipt(Request $request): JsonResponse
+    {
+        $tenant = app(\App\Modules\PartnerStore\Services\PartnerStoreService::class)->tenantContextForRequest($request, true);
+        if (isset($tenant['error'])) {
+            $error = $tenant['error'];
+            return ApiErrorResponse::make($request, $error['status'], $error['code'], $error['message']);
+        }
+        $receipt = $this->deletions->receipt((string) $tenant['context']['tenant_id'],
+            trim((string) $request->input('request_id', '')), trim((string) $request->header('X-Deletion-Receipt', '')));
+        return $receipt === null
+            ? ApiErrorResponse::make($request, 404, 'deletion_receipt_not_found', 'No matching deletion receipt was found.')
+            : response()->json($receipt)->header('Cache-Control', 'no-store');
+    }
+
     public function eligibility(Request $request): JsonResponse
     {
         $context = $this->context($request);
@@ -102,6 +116,7 @@ class CustomerAccountDeletionController extends Controller
             'storage_unavailable' => ApiErrorResponse::make($request, 503, 'sms_otp_storage_not_ready', $result['message'] ?? 'SMS OTP storage is not ready.'),
             'deletion_request_exists' => ApiErrorResponse::make($request, 409, 'deletion_request_exists', 'An account deletion request is already open.'),
             'deletion_request_not_found' => ApiErrorResponse::make($request, 404, 'deletion_request_not_found', 'No open account deletion request was found.'),
+            'account_deletion_in_progress' => ApiErrorResponse::make($request, 409, 'account_deletion_in_progress', 'The consent deadline has passed and deletion is in progress.'),
             'deletion_not_eligible' => ApiErrorResponse::make($request, 409, 'deletion_not_eligible', 'Outstanding balances or transactions must be resolved first.', $result['details'] ?? []),
             default => response()->json($result['resource'] ?? [], $result['status'] ?? $defaultStatus),
         };

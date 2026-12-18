@@ -1410,6 +1410,15 @@ class CustomerLocalizations {
   String get profileLoggingOut => _text('profile.logging_out');
 
   String get accountDeletionTitle => _text('account_deletion.title');
+  String accountDeletionPublicIntro(String site) =>
+      _text('account_deletion.public.intro').replaceAll('{site}', site);
+  String get accountDeletionPublicSteps =>
+      _text('account_deletion.public.steps');
+  String get accountDeletionPublicOpenRequest =>
+      _text('account_deletion.public.open_request');
+  String get accountDeletionPublicHelp => _text('account_deletion.public.help');
+  String get accountDeletionPublicNoContact =>
+      _text('account_deletion.public.no_contact');
   String get accountDeletionHeroTitle => _text('account_deletion.hero.title');
   String get accountDeletionHeroSubtitle =>
       _text('account_deletion.hero.subtitle');
@@ -4264,6 +4273,15 @@ const _localizedValues = <String, Map<String, String>>{
     'profile.logout': 'ออกจากระบบ',
     'profile.logging_out': 'กำลังออกจากระบบ',
     'account_deletion.title': 'ลบบัญชีผู้ใช้',
+    'account_deletion.public.intro':
+        'คุณสามารถเริ่มคำขอลบบัญชี {site} ผ่านเว็บไซต์นี้ได้ โดยไม่ต้องติดตั้งแอปใหม่',
+    'account_deletion.public.steps':
+        '1. เข้าสู่ระบบด้วยบัญชีที่ต้องการลบ\n2. อ่านผลกระทบและตรวจสอบยอดเงินหรือรายการที่ค้างอยู่\n3. ระบุเหตุผล ยืนยัน PIN และ OTP แล้วส่งคำขอ\n4. ตรวจสอบสถานะและกำหนดดำเนินการในหน้าคำขอ',
+    'account_deletion.public.open_request': 'เริ่มคำขอผ่านเว็บไซต์',
+    'account_deletion.public.help':
+        'หากเข้าสู่ระบบไม่ได้ หรือมีเงินและรายการค้างอยู่ ให้ติดต่อร้านค้าเพื่อเริ่มคำขอและยืนยันตัวตน อย่าส่งรหัสผ่าน PIN หรือ OTP ให้เจ้าหน้าที่ อ่านรายละเอียดการใช้และเก็บข้อมูลในนโยบายความเป็นส่วนตัว',
+    'account_deletion.public.no_contact':
+        'ร้านค้ายังไม่ได้ระบุช่องทางติดต่อในหน้านี้ กรุณาตรวจสอบช่องทางติดต่อที่คุณได้รับจากร้านค้า',
     'account_deletion.hero.title': 'คำขอลบบัญชี',
     'account_deletion.hero.subtitle': 'ส่งคำขอลบบัญชีและข้อมูลส่วนบุคคลของคุณ',
     'account_deletion.before.title': 'ก่อนส่งคำขอ',
@@ -6452,6 +6470,15 @@ const _localizedValues = <String, Map<String, String>>{
     'profile.logout': 'Sign out',
     'profile.logging_out': 'Signing out',
     'account_deletion.title': 'Delete account',
+    'account_deletion.public.intro':
+        'Start a request to delete your {site} account on this website. You do not need to reinstall the app.',
+    'account_deletion.public.steps':
+        '1. Sign in to the account you want to delete.\n2. Read the consequences and check outstanding balances or transactions.\n3. Choose a reason, verify your PIN and OTP, then submit the request.\n4. Check its status and scheduled processing date on the request page.',
+    'account_deletion.public.open_request': 'Start request on this website',
+    'account_deletion.public.help':
+        'If you cannot sign in or have outstanding balances or transactions, contact the store to start a request and verify your identity. Never share your password, PIN or OTP with support. See the privacy policy for data use and retention details.',
+    'account_deletion.public.no_contact':
+        'This store has not listed a contact channel here yet. Please use the contact details you received from the store.',
     'account_deletion.hero.title': 'Account deletion request',
     'account_deletion.hero.subtitle':
         'Request deletion of your account and personal information.',

@@ -26,6 +26,11 @@ class CustomerSupportSessionController extends Controller
         if ($tenant === null) {
             return ApiErrorResponse::notFound($request);
         }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'support_accessed_at')) {
+            $marked = \App\Models\Customer::query()->where('tenant_id', $context->tenantId())
+                ->whereKey($context->customerId())->where('status', 'active')->update(['support_accessed_at' => now()]);
+            if ($marked !== 1) return ApiErrorResponse::authenticationRequired($request);
+        }
         $customer = $context->customer;
         $locale = trim((string) ($customer['preferred_locale'] ?? $request->header('Accept-Language', 'th-TH'))) ?: 'th-TH';
         $name = trim((string) ($customer['name'] ?? ''));

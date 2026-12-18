@@ -205,6 +205,7 @@ class CustomerSocialAuthService
         }
 
         $profile = $this->appleNativeProfile(
+            (string) $tenant['tenant_id'],
             $identityToken,
             $nonce,
             $payload,
@@ -637,6 +638,9 @@ class CustomerSocialAuthService
         $claims = $verification['data'] ?? [];
 
         $user = is_string($query['user'] ?? null) ? json_decode((string) $query['user'], true) : [];
+        $revocationToken = $this->retainAppleTokens((string) $connection->tenant_id)
+            ? app(AppleUserTokenService::class)->encryptedTokens((array) $token->json(), $clientId)
+            : null;
         $name = is_array($user) ? trim(implode(' ', array_filter([
             $user['name']['firstName'] ?? null,
             $user['name']['lastName'] ?? null,
@@ -649,6 +653,7 @@ class CustomerSocialAuthService
                 'email' => $claims['email'] ?? null,
                 'display_name' => $name ?: null,
                 'avatar_url' => null,
+                '_apple_user_token_encrypted' => $revocationToken,
             ],
         ];
     }
@@ -658,6 +663,7 @@ class CustomerSocialAuthService
      * @return array{ok: bool, data?: array<string, mixed>, message?: string}
      */
     private function appleNativeProfile(
+        string $tenantId,
         string $identityToken,
         string $rawNonce,
         array $payload,
@@ -685,6 +691,31 @@ class CustomerSocialAuthService
         $credential = $credentialClaims['data'] ?? [];
         $credentialSubject = trim((string) ($credential['sub'] ?? ''));
 
+        $revocationToken = null;
+        if ($this->retainAppleTokens($tenantId)) {
+            $connection = $this->providers->activeProvider($tenantId, 'apple');
+            if (! $connection instanceof TenantSocialAuthProvider) {
+                // Native-only signing does not enable the web provider.
+                $connection = TenantSocialAuthProvider::query()->where('tenant_id', $tenantId)
+                    ->where('provider', 'apple')->where('metadata_json->native_enabled', true)->first();
+            }
+            if (! $connection instanceof TenantSocialAuthProvider) {
+                return ['ok' => false, 'message' => 'Apple token revocation is not configured.'];
+            }
+            try {
+                $tokens = app(AppleUserTokenService::class)->exchange($connection, $clientId, (string) $payload['authorization_code']);
+                $exchangeClaims = $this->verifiedAppleClaims((string) $tokens['id_token'], $clientId, null, $keys['data'] ?? []);
+                if (($exchangeClaims['ok'] ?? false) !== true ||
+                    ! hash_equals($credentialSubject, (string) ($exchangeClaims['data']['sub'] ?? ''))) {
+                    return ['ok' => false, 'message' => 'Apple authorization code does not match the verified identity.'];
+                }
+                $revocationToken = app(AppleUserTokenService::class)->encryptedTokens($tokens, $clientId);
+                if ($revocationToken === null) return ['ok' => false, 'message' => 'Apple returned no revocable user token.'];
+            } catch (Throwable) {
+                return ['ok' => false, 'message' => 'Apple credential exchange is unavailable.'];
+            }
+        }
+
         $name = trim(implode(' ', array_filter([
             trim((string) ($payload['first_name'] ?? '')),
             trim((string) ($payload['last_name'] ?? '')),
@@ -694,6 +725,7 @@ class CustomerSocialAuthService
             'ok' => true,
             'data' => [
                 'id' => $credentialSubject,
+                '_apple_user_token_encrypted' => $revocationToken,
                 'email' => $credential['email'] ?? null,
                 'display_name' => $name !== '' ? Str::limit($name, 160, '') : null,
                 'avatar_url' => null,
@@ -998,29 +1030,49 @@ class CustomerSocialAuthService
         ];
     }
 
+    private function retainAppleTokens(string $tenantId): bool
+    {
+        return (bool) config('platform.social_auth.apple_retain_revocation_tokens', false) ||
+            in_array($tenantId, (array) config('platform.social_auth.apple_retain_revocation_token_tenants', []), true);
+    }
+
     private function upsertIdentity(string $tenantId, string $customerId, string $provider, array $profile): void
     {
-        $identity = CustomerSocialIdentity::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider', $provider)
-            ->where('provider_user_id', (string) ($profile['id'] ?? ''))
-            ->whereNull('revoked_at')
-            ->first() ?? new CustomerSocialIdentity([
-                'id' => 'csi_'.Str::ulid()->toBase32(),
-                'tenant_id' => $tenantId,
-                'provider' => $provider,
-                'provider_user_id' => (string) ($profile['id'] ?? ''),
-            ]);
-        $identity->fill([
-            'customer_id' => $customerId,
-            'email' => $profile['email'] ?? null,
-            'display_name' => $profile['display_name'] ?? null,
-            'avatar_url' => $profile['avatar_url'] ?? null,
-            'linked_at' => now(),
-            'last_login_at' => now(),
-            'revoked_at' => null,
-            'metadata_json' => $profile,
-        ])->save();
+        DB::transaction(function () use ($tenantId, $customerId, $provider, $profile): void {
+            // Serialize linking with future-consent erasure. A stale authenticated
+            // request must not recreate a provider token after deletion commits.
+            $customer = Customer::query()->where('tenant_id', $tenantId)->whereKey($customerId)->lockForUpdate()->first();
+            if (! $customer instanceof Customer || (string) $customer->status !== 'active') {
+                throw new \Illuminate\Auth\AuthenticationException('Customer account is unavailable.');
+            }
+            $identity = CustomerSocialIdentity::query()
+                ->where('tenant_id', $tenantId)
+                ->where('provider', $provider)
+                ->where('provider_user_id', (string) ($profile['id'] ?? ''))
+                ->whereNull('revoked_at')
+                ->first() ?? new CustomerSocialIdentity([
+                    'id' => 'csi_'.Str::ulid()->toBase32(),
+                    'tenant_id' => $tenantId,
+                    'provider' => $provider,
+                    'provider_user_id' => (string) ($profile['id'] ?? ''),
+                ]);
+            $storedProfile = $profile;
+            $previousMetadata = is_array($identity->metadata_json) ? $identity->metadata_json : [];
+            if ($provider === 'apple' && empty($storedProfile['_apple_user_token_encrypted']) &&
+                isset($previousMetadata['_apple_user_token_encrypted'])) {
+                $storedProfile['_apple_user_token_encrypted'] = $previousMetadata['_apple_user_token_encrypted'];
+            }
+            $identity->fill([
+                'customer_id' => $customerId,
+                'email' => $profile['email'] ?? null,
+                'display_name' => $profile['display_name'] ?? null,
+                'avatar_url' => $profile['avatar_url'] ?? null,
+                'linked_at' => now(),
+                'last_login_at' => now(),
+                'revoked_at' => null,
+                'metadata_json' => $storedProfile,
+            ])->save();
+        });
     }
 
     private function linkCurrentCustomer(array $tenant, CustomerSessionContext $context, string $provider, array $profile, string $redirectPath): array

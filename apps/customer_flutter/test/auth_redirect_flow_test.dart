@@ -225,6 +225,53 @@ void main() {
     );
   });
 
+  testWidgets('review phone switches to password without showing OTP or PIN', (
+    tester,
+  ) async {
+    final options = RequestOptions(path: '/customer/auth/login');
+    final repo = _AuthRedirectRepository(
+      requestLoginOtpError: DioException(
+        requestOptions: options,
+        response: Response<Map<String, dynamic>>(
+          requestOptions: options,
+          statusCode: 409,
+          data: const {
+            'error': {'code': 'login_password_required'},
+          },
+        ),
+      ),
+      loginSession: const CustomerSession(
+        accessToken: 'fixture-review-access',
+        refreshToken: 'fixture-review-refresh',
+        pinRequired: false,
+        pinSetupRequired: false,
+        customerId: 'cus_review_fixture',
+        isStoreReviewAccount: true,
+      ),
+    );
+    final router = _authRouter('/login?redirect=%2Fcheckout');
+    await tester.pumpWidget(_testApp(router: router, repo: repo));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('login-phone-input')),
+      '0810000123',
+    );
+    await _tapLoginSubmit(tester);
+    await tester.pumpAndSettle();
+    expect(repo.requestLoginOtpCalls, 1);
+    expect(repo.verifyLoginOtpCalls, 0);
+    expect(find.byType(LoginOtpScreen), findsNothing);
+    expect(find.byKey(const ValueKey('login-password-input')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('login-password-input')),
+      'fixture-review-password',
+    );
+    await _tapLoginSubmit(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('checkout-flow'), findsOneWidget);
+    expect(find.byType(PinScreen), findsNothing);
+  });
+
   testWidgets('login sends OTP directly after validating the phone', (
     tester,
   ) async {
@@ -1353,6 +1400,7 @@ class _AuthRedirectRepository extends AuthRepository {
     ),
     this.loginError,
     this.loginOtpChallenge,
+    this.requestLoginOtpError,
     this.requestOtpError,
     this.registerError,
     this.verifyOtpResult = const OtpVerifyResult(
@@ -1367,6 +1415,7 @@ class _AuthRedirectRepository extends AuthRepository {
   final CustomerSession loginSession;
   final Object? loginError;
   final LoginOtpChallenge? loginOtpChallenge;
+  final Object? requestLoginOtpError;
   final Object? requestOtpError;
   final Object? registerError;
   final OtpVerifyResult verifyOtpResult;
@@ -1402,6 +1451,7 @@ class _AuthRedirectRepository extends AuthRepository {
   Future<LoginOtpChallenge> requestLoginOtp({required String phone}) async {
     requestLoginOtpCalls++;
     lastLoginOtpPhone = phone;
+    if (requestLoginOtpError != null) throw requestLoginOtpError!;
     return loginOtpChallenge ??
         const LoginOtpChallenge(
           challengeToken: 'lotp_default',

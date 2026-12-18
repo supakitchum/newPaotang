@@ -29,6 +29,8 @@ class Customer extends BaseModel implements AuthenticatableContract, PasskeyUser
         'status',
         'deleted_at',
         'phone_reuse_after',
+        'phone_reuse_digest',
+        'personal_data_erased_at',
         'suspended_at',
         'suspended_until',
         'suspension_reason',
@@ -53,6 +55,7 @@ class Customer extends BaseModel implements AuthenticatableContract, PasskeyUser
     ];
 
     protected $hidden = [
+        'phone_reuse_digest',
         'password_hash',
         'pin_hash',
         'reward_payout_bank_account_json',
@@ -63,6 +66,7 @@ class Customer extends BaseModel implements AuthenticatableContract, PasskeyUser
         'last_login_at' => 'datetime',
         'deleted_at' => 'datetime',
         'phone_reuse_after' => 'datetime',
+        'personal_data_erased_at' => 'datetime',
         'suspended_at' => 'datetime',
         'suspended_until' => 'datetime',
         'pin_set_at' => 'datetime',

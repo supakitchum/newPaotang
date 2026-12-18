@@ -16,6 +16,7 @@ import '../../../core/navigation/customer_link_launcher.dart';
 import '../../../core/navigation/customer_redirect.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/api_errors.dart';
 import '../../../shared/utils/customer_operational_error.dart';
 import '../../affiliate/data/affiliate_referral_repository.dart';
 import 'auth_keyboard.dart';
@@ -204,6 +205,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go(customerLoginOtpRouteForRedirect(redirect));
     } catch (error) {
       if (!mounted) return;
+      if (ApiErrorInfo.fromObject(error).code == 'login_password_required') {
+        setState(() {
+          _loginStep = _LoginStep.password;
+          _formError = '';
+        });
+        _passwordFocusNode.requestFocus();
+        return;
+      }
       final handled = await handleCustomerOperationalError(
         ref: ref,
         context: context,

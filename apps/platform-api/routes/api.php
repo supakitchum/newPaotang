@@ -133,15 +133,17 @@ Route::post('/customer/auth/otp/verify', [CustomerSmsOtpController::class, 'veri
 Route::post('/customer/auth/password/forgot', [CustomerPasswordResetController::class, 'forgot']);
 Route::post('/customer/auth/password/reset', [CustomerPasswordResetController::class, 'reset']);
 Route::post('/customer/auth/password/reset/otp', [CustomerSmsOtpController::class, 'resetPassword']);
-Route::post('/customer/auth/line/login', [CustomerLineAuthController::class, 'login']);
-Route::get('/customer/auth/line/callback', [CustomerLineAuthController::class, 'callback']);
-Route::post('/customer/auth/line/native', [CustomerLineAuthController::class, 'native']);
-Route::post('/customer/auth/line/link-phone', [CustomerLineAuthController::class, 'linkPhone']);
-Route::post('/customer/auth/apple/native', [CustomerSocialAuthController::class, 'nativeApple']);
-Route::post('/customer/auth/google/native', [CustomerSocialAuthController::class, 'nativeGoogle']);
-Route::post('/customer/auth/social/{provider}/login', [CustomerSocialAuthController::class, 'login']);
-Route::match(['get', 'post'], '/customer/auth/social/{provider}/callback', [CustomerSocialAuthController::class, 'callback']);
-Route::post('/customer/auth/social/{provider}/link-phone', [CustomerSocialAuthController::class, 'linkPhone']);
+Route::middleware(\App\Shared\Auth\Http\Middleware\ProtectStoreReviewPublicAuth::class)->group(function (): void {
+    Route::post('/customer/auth/line/login', [CustomerLineAuthController::class, 'login']);
+    Route::get('/customer/auth/line/callback', [CustomerLineAuthController::class, 'callback']);
+    Route::post('/customer/auth/line/native', [CustomerLineAuthController::class, 'native']);
+    Route::post('/customer/auth/line/link-phone', [CustomerLineAuthController::class, 'linkPhone']);
+    Route::post('/customer/auth/apple/native', [CustomerSocialAuthController::class, 'nativeApple']);
+    Route::post('/customer/auth/google/native', [CustomerSocialAuthController::class, 'nativeGoogle']);
+    Route::post('/customer/auth/social/{provider}/login', [CustomerSocialAuthController::class, 'login']);
+    Route::match(['get', 'post'], '/customer/auth/social/{provider}/callback', [CustomerSocialAuthController::class, 'callback']);
+    Route::post('/customer/auth/social/{provider}/link-phone', [CustomerSocialAuthController::class, 'linkPhone']);
+});
 Route::get('/customer/auth/social/accounts', [CustomerSocialAuthController::class, 'accounts'])
     ->middleware('customer.auth');
 Route::delete('/customer/auth/social/accounts/{provider}', [CustomerSocialAuthController::class, 'unlink'])
@@ -177,8 +179,15 @@ Route::post('/customer/auth/passkeys', [CustomerPasskeyController::class, 'store
 Route::delete('/customer/auth/passkeys/{passkey_id}', [CustomerPasskeyController::class, 'destroy'])
     ->middleware(['customer.auth', 'throttle:customer-passkey-management']);
 Route::get('/customer/profile', [CustomerAuthController::class, 'profile'])->middleware('customer.auth');
+// Only the exact authorized reviewer sandbox is intercepted in middleware.
+// Ordinary accounts and a disabled sandbox cannot invoke a live substitute.
+Route::post('/customer/review-sandbox/social/{provider}/link', fn () => response()->json(['error' => ['code' => 'permission_denied']], 403))->middleware('customer.auth');
+Route::post('/customer/review-sandbox/account-deletion/complete', fn () => response()->json(['error' => ['code' => 'permission_denied']], 403))->middleware('customer.auth');
+Route::post('/customer/review-sandbox/security/{kind}/register', fn () => response()->json(['error' => ['code' => 'permission_denied']], 403))->middleware('customer.auth');
+Route::post('/customer/review-sandbox/line/connect', fn () => response()->json(['error' => ['code' => 'permission_denied']], 403))->middleware('customer.auth');
 Route::patch('/customer/profile', [CustomerAuthController::class, 'updateProfile'])->middleware('customer.auth');
 Route::get('/customer/account-deletion', [CustomerAccountDeletionController::class, 'show'])->middleware('customer.auth');
+Route::post('/customer/account-deletion/receipt', [CustomerAccountDeletionController::class, 'receipt'])->middleware('throttle:20,1');
 Route::get('/customer/account-deletion/eligibility', [CustomerAccountDeletionController::class, 'eligibility'])->middleware('customer.auth');
 Route::post('/customer/account-deletion/request-otp', [CustomerAccountDeletionController::class, 'requestOtp'])->middleware('customer.auth');
 Route::post('/customer/account-deletion/verify-otp', [CustomerAccountDeletionController::class, 'verifyOtp'])->middleware('customer.auth');

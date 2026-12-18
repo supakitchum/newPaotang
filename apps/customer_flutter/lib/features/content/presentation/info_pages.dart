@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
@@ -97,6 +98,10 @@ class _PrivacyPolicyScreenState extends ConsumerState<PrivacyPolicyScreen> {
         child: _LegalReadingContent(
           parsed: parsed,
           footer: [
+            TextButton(
+              onPressed: () => context.push('/account-deletion'),
+              child: Text(l10n.accountDeletionTitle),
+            ),
             if (_noticeMessage.isNotEmpty)
               _InfoInlineNotice(message: _noticeMessage),
             if (isSafeExternalLinkUri(policyUri))

@@ -7,6 +7,35 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
+    'review flags come from authenticated API payloads and default to false',
+    () {
+      final review = CustomerSession.fromJson({
+        'token': 'fixture-token',
+        'user': {'id': 'cus_review_test', 'store_review_account': true},
+      });
+      expect(review.isStoreReviewAccount, isTrue);
+      expect(
+        CustomerSession.fromJson({
+          'token': 'fixture-token',
+        }).isStoreReviewAccount,
+        isFalse,
+      );
+      final identity = CustomerAuthIdentity.fromJson({
+        'id': 'cus_review_test',
+        'has_pin': true,
+        'pin_required': false,
+        'store_review_account': true,
+      });
+      expect(identity.isStoreReviewAccount, isTrue);
+      expect(
+        CustomerAuthIdentity.fromJson({
+          'id': 'cus_regular',
+        }).isStoreReviewAccount,
+        isFalse,
+      );
+    },
+  );
+  test(
     'verified existing social phone saves session without member fields',
     () async {
       final tokens = _MemoryTokenStore();

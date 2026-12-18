@@ -6,6 +6,7 @@ use App\Models\OtpVerification;
 use App\Models\SmsDeliveryLog;
 use App\Models\TenantSmsProvider;
 use App\Modules\SmsOtp\Contracts\SmsOtpProviderInterface;
+use App\Shared\Auth\StoreReviewAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -241,6 +242,11 @@ class SmsOtpService
 
         if ($errors !== []) {
             return ['error' => 'validation_failed', 'errors' => $errors];
+        }
+
+        if (app(StoreReviewAccount::class)->matchesPhone($tenantId, $phone)) {
+            return ['error' => 'provider_not_configured', 'status' => 409,
+                'message' => 'SMS OTP is disabled for this dedicated review account. Use its account password.'];
         }
 
         $provider = $this->activeProviderForTenant($tenantId);

@@ -8,6 +8,9 @@ return [
     'object_prefix' => env('LOTTERY_IMAGE_OBJECT_PREFIX', 'lotteries'),
     'asset_root' => env('LOTTERY_IMAGE_ASSET_ROOT', resource_path('lottery-images')),
     'runtime' => env('LOTTERY_IMAGE_RUNTIME', 'gd'),
+    'render_profile' => env('LOTTERY_IMAGE_RENDER_PROFILE', 'standard'),
+    'legacy_full_width' => (int) env('LOTTERY_IMAGE_LEGACY_FULL_WIDTH', 450),
+    'legacy_full_quality' => (int) env('LOTTERY_IMAGE_LEGACY_FULL_QUALITY', 65),
     'preview_cache_ttl_seconds' => (int) env('LOTTERY_IMAGE_PREVIEW_CACHE_TTL_SECONDS', 600),
     'background_version' => env('LOTTERY_IMAGE_BACKGROUND_VERSION', 'v1'),
     'background_min_counts' => [

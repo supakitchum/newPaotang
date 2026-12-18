@@ -55,6 +55,39 @@ void main() {
     expect(customer.isSecurityLocked, isFalse);
   });
 
+  test(
+    'server-designated review session skips lifecycle PIN but not screen security',
+    () {
+      final customer = newController()
+        ..applySession(
+          const CustomerSession(
+            accessToken: 'test-review-access',
+            refreshToken: 'test-review-refresh',
+            pinRequired: false,
+            pinSetupRequired: false,
+            customerId: 'cus_review_test',
+            isStoreReviewAccount: true,
+          ),
+        );
+      customer.lockForAppLifecycle();
+      expect(customer.pinRequired, isFalse);
+      customer.lockForScreenSecurity();
+      expect(customer.isSecurityLocked, isTrue);
+      expect(customer.pinRequired, isTrue);
+      customer.applySession(
+        const CustomerSession(
+          accessToken: 'test-regular-access',
+          refreshToken: 'test-regular-refresh',
+          pinRequired: false,
+          pinSetupRequired: false,
+          customerId: 'cus_regular',
+        ),
+      );
+      customer.lockForAppLifecycle();
+      expect(customer.pinRequired, isTrue);
+    },
+  );
+
   test('logout clears local auth state even when remote logout fails',
       () async {
     final tokenStore = AuthTokenStore();
@@ -212,6 +245,34 @@ void main() {
     expect(controller.isAuthenticated, isTrue);
     expect(controller.pinRequired, isTrue);
     expect(controller.pinSetupRequired, isTrue);
+  });
+
+  test('startup review exception requires a fresh server identity', () async {
+    final tokens = _MemoryTokenStore()..accessToken = 'test-review-access';
+    final api = _testApi(tokens);
+    final repository = _SessionRestoreRepository(
+      api: api,
+      tokenStore: tokens,
+      identity: const CustomerAuthIdentity(
+        customerId: 'cus_review_test',
+        hasPin: true,
+        pinRequired: false,
+        pinSetupRequired: false,
+        preferredLocale: 'th-TH',
+        isStoreReviewAccount: true,
+      ),
+    );
+    final controller = AuthController(
+      authRepository: repository,
+      tokenStore: tokens,
+      biometricAuth: BiometricAuthService(api),
+    );
+    expect(controller.pinRequired, isTrue);
+    await controller.restoreSession();
+    expect(repository.identityCalls, 1);
+    expect(controller.pinRequired, isFalse);
+    controller.lockForAppLifecycle();
+    expect(controller.pinRequired, isFalse);
   });
 
   test('startup preserves refreshable session on temporary refresh failure',

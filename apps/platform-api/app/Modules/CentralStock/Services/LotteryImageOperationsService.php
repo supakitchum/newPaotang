@@ -694,8 +694,9 @@ class LotteryImageOperationsService
      */
     public function layout(): array
     {
+        $settingKey = $this->images->layoutSettingKey();
         $row = PlatformSystemSetting::query()
-            ->where('key', LotteryImageGenerator::LAYOUT_SETTING_KEY)
+            ->where('key', $settingKey)
             ->where('status', 'active')
             ->first();
 
@@ -703,7 +704,8 @@ class LotteryImageOperationsService
         $layout = $this->images->layout($saved);
 
         return [
-            'key' => LotteryImageGenerator::LAYOUT_SETTING_KEY,
+            'key' => $settingKey,
+            'render_profile' => config('lottery_images.render_profile', 'standard'),
             'scope' => 'global',
             'layout' => $layout,
             'default_layout' => LotteryImageGenerator::defaultLayout(),
@@ -725,10 +727,11 @@ class LotteryImageOperationsService
         }
 
         return DB::transaction(function () use ($layout, $payload, $actor, $request): array {
+            $settingKey = $this->images->layoutSettingKey();
             PlatformSystemSetting::query()->updateOrCreate(
-                ['key' => LotteryImageGenerator::LAYOUT_SETTING_KEY],
+                ['key' => $settingKey],
                 [
-                    'id' => 'pss_'.substr(sha1(LotteryImageGenerator::LAYOUT_SETTING_KEY), 0, 20),
+                    'id' => 'pss_'.substr(sha1($settingKey), 0, 20),
                     'value_json' => $layout,
                     'status' => 'active',
                     'updated_at' => now(),
@@ -736,7 +739,7 @@ class LotteryImageOperationsService
                 ],
             );
 
-            $this->audit($actor, $request, 'lottery_image_layout.updated', 'platform_system_settings', LotteryImageGenerator::LAYOUT_SETTING_KEY, $payload);
+            $this->audit($actor, $request, 'lottery_image_layout.updated', 'platform_system_settings', $settingKey, $payload);
 
             return ['resource' => $this->layout()];
         });
@@ -991,7 +994,8 @@ class LotteryImageOperationsService
             );
         }
 
-        $dimensions = $this->expectedDimensions()[$variant];
+        $size = getimagesizefromstring($bytes);
+        $dimensions = ['width' => $size[0], 'height' => $size[1]];
         $encoded = base64_encode($bytes);
         $response = [
             'mode' => $mode,
@@ -1038,6 +1042,7 @@ class LotteryImageOperationsService
         callable $renderer,
     ): string {
         $fingerprint = [
+            'render_profile' => config('lottery_images.render_profile', 'standard'),
             'game_id' => $gameId,
             'version' => $version,
             'set_type' => $setType,
@@ -1435,8 +1440,9 @@ class LotteryImageOperationsService
 
                 $value = (int) $raw;
 
-                if (in_array($field, ['width', 'height', 'gap', 'size'], true) && ($value < 1 || $value > 1000)) {
-                    $errors[$fieldKey][] = 'The '.$fieldKey.' field must be between 1 and 1000.';
+                $maximum = LotteryImageGenerator::usesLegacyProfile() && $slotKey === 'beside' ? 2000 : 1000;
+                if (in_array($field, ['width', 'height', 'gap', 'size'], true) && ($value < 1 || $value > $maximum)) {
+                    $errors[$fieldKey][] = 'The '.$fieldKey.' field must be between 1 and '.$maximum.'.';
                     continue;
                 }
 

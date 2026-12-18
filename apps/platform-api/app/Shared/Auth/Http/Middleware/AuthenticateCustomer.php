@@ -5,6 +5,8 @@ namespace App\Shared\Auth\Http\Middleware;
 use App\Models\CustomerAccountDeletionRequest;
 use App\Shared\Auth\ApiErrorResponse;
 use App\Shared\Auth\CustomerSessionResolver;
+use App\Shared\Auth\StoreReviewAccount;
+use App\Shared\Auth\StoreReviewSandbox;
 use App\Modules\PartnerStore\Services\PartnerStoreService;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,6 +17,8 @@ class AuthenticateCustomer
     public function __construct(
         private readonly CustomerSessionResolver $sessions,
         private readonly PartnerStoreService $partnerStore,
+        private readonly StoreReviewAccount $storeReviewAccount,
+        private readonly StoreReviewSandbox $storeReviewSandbox,
     ) {
     }
 
@@ -62,6 +66,32 @@ class AuthenticateCustomer
             }
 
             return ApiErrorResponse::authenticationRequired($request);
+        }
+
+        // Intercept before live controllers: sandbox state is isolated in Redis,
+        // and never falls through to commerce/payment services on an error.
+        if ($this->storeReviewAccount->matchesContext($context)) {
+            $sandbox = $this->storeReviewSandbox->handle($request, $context);
+            if ($sandbox !== null) {
+                return $sandbox;
+            }
+        }
+
+        // Shared review credentials must never reserve stock, move money,
+        // replace credentials, or delete the reusable reviewer account.
+        if ($this->storeReviewAccount->matchesContext($context)
+            && ! $request->isMethod('GET') && ! $request->isMethod('HEAD')
+            && ! $request->is(
+                'api/v1/customer/auth/logout',
+                'api/v1/customer/auth/security-events',
+                'api/v1/customer/notifications/*/read',
+                'api/v1/customer/notifications/read-all',
+                'api/v1/customer/notification-devices*',
+                'api/v1/customer/realtime/auth',
+                'api/v1/customer/support-session',
+            )) {
+            return ApiErrorResponse::make($request, 403, 'store_review_read_only',
+                'This dedicated review account cannot perform live transactions or change account credentials.');
         }
 
         if ($this->requiresPinUnlock($request)) {

@@ -52,6 +52,7 @@ data:
   CDN_BASE_URL: "https://cdn.lottery80.online"
   LOTTERY_IMAGE_LOCAL_PUBLIC_BASE_URL: "https://api.siamblend.com/api/v1/public/assets"
   LOTTERY_IMAGE_BACKGROUND_ZIP_MAX_ENTRIES: "150"
+  LOTTERY_IMAGE_RENDER_PROFILE: "legacy-v1"
   TICKET_IMAGE_CDN_REQUIRED: "true"
   PLATFORM_OBSERVABILITY_ENABLED: "true"
   PLATFORM_OBSERVABILITY_ENV: "production"

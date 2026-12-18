@@ -14,6 +14,7 @@ use App\Modules\SmsOtp\Services\SmsOtpService;
 use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Shared\Auth\CustomerSessionContext;
 use App\Shared\Auth\CustomerSuspensionService;
+use App\Shared\Auth\StoreReviewAccount;
 use App\Shared\Idempotency\IdempotencyService;
 use App\Support\CustomerNo;
 use App\Support\EncryptedJsonPayload;
@@ -43,6 +44,7 @@ class CustomerAuthService
         private readonly CustomerSuspensionService $customerSuspensions,
         private readonly SmsOtpService $smsOtp,
         private readonly CustomerNotificationDomainEventService $customerNotificationEvents,
+        private readonly StoreReviewAccount $storeReviewAccount,
     ) {
     }
 
@@ -81,7 +83,14 @@ class CustomerAuthService
         }
         $latestDeleted = Customer::query()
             ->where('tenant_id', $tenant['tenant_id'])
-            ->where('phone', $normalized['phone'])
+            ->where(function ($query) use ($tenant, $normalized): void {
+                $query->where('phone', $normalized['phone']);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'phone_reuse_digest')) {
+                    $query->orWhere('phone_reuse_digest', CustomerPersonalDataErasureService::phoneDigest(
+                        (string) $tenant['tenant_id'], $normalized['phone'],
+                    ));
+                }
+            })
             ->where('status', 'deleted')
             ->latest('deleted_at')
             ->first();
@@ -230,7 +239,14 @@ class CustomerAuthService
             return ['error' => 'customer_account_inactive'];
         }
 
+        if ($this->storeReviewAccount->isDedicated($customer) && ! $this->storeReviewAccount->matches($customer)) {
+            return ['error' => 'customer_account_inactive'];
+        }
+
         if ($loginMethod === 'otp') {
+            if ($this->storeReviewAccount->matches($customer)) {
+                return ['error' => 'login_password_required'];
+            }
             return $this->beginLoginOtpChallenge(
                 (string) $tenant['tenant_id'],
                 (string) $customer->id,
@@ -239,7 +255,8 @@ class CustomerAuthService
             );
         }
 
-        if ($loginMethod === 'legacy' && $this->smsOtp->providerRequiredForLogin((string) $tenant['tenant_id'])) {
+        if ($loginMethod === 'legacy' && ! $this->storeReviewAccount->matches($customer)
+            && $this->smsOtp->providerRequiredForLogin((string) $tenant['tenant_id'])) {
             return $this->beginLoginOtpChallenge(
                 (string) $tenant['tenant_id'],
                 (string) $customer->id,
@@ -914,6 +931,15 @@ class CustomerAuthService
         $refreshToken = $this->newToken('npa_crt');
         $sessionId = 'cas_'.Str::ulid()->toBase32();
         $now = now();
+        $customer = Customer::query()->where('tenant_id', $tenantId)->where('id', $customerId)->first();
+        $storeReview = $this->storeReviewAccount->matches($customer);
+        if ($this->storeReviewAccount->isDedicated($customer) && ! $storeReview) {
+            return ['error' => 'authentication_required'];
+        }
+        if ($storeReview) {
+            $pinVerifiedAt = $now->toISOString();
+            $activationRequired = false;
+        }
 
         CustomerAuthSession::query()->insert([
             'id' => $sessionId,
@@ -935,7 +961,6 @@ class CustomerAuthService
             'updated_at' => $now,
         ]);
 
-        $customer = Customer::where('id', $customerId)->first();
         $pinVerified = $pinVerifiedAt !== null;
 
         return [
@@ -945,6 +970,7 @@ class CustomerAuthService
             'expires_in' => self::ACCESS_TOKEN_TTL_SECONDS,
             'pin_verified' => $pinVerified,
             'session_activation_required' => $activationRequired,
+            'store_review_account' => $storeReview,
             'pin_setup_required' => $customer === null ? false : ! $this->customerHasPin($customer),
             'pin_required' => $customer !== null && $this->customerHasPin($customer) && ! $pinVerified,
             'user' => $this->customerProfile($customer, $pinVerified),
@@ -1507,6 +1533,7 @@ class CustomerAuthService
             'wallet' => $walletResource,
             'primary_wallet' => $walletResource,
             'has_pin' => $hasPin,
+            'store_review_account' => $this->storeReviewAccount->matches($customer),
             'pin_verified' => $pinVerified,
             'pin_required' => $hasPin && ! $pinVerified,
             'pin_setup_required' => ! $hasPin,

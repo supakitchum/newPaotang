@@ -43,6 +43,8 @@ class AuthController extends ChangeNotifier {
   bool pinRequired = false;
   bool pinSetupRequired = false;
   bool isSecurityLocked = false;
+  bool _storeReviewAccount = false;
+  bool get isStoreReviewAccount => isAuthenticated && _storeReviewAccount;
   String preferredLocale = '';
   String startupRedirectPath = '';
   Future<void>? _sessionRestoreInFlight;
@@ -77,10 +79,15 @@ class AuthController extends ChangeNotifier {
 
       final identity = await _authRepository.currentIdentity();
       isAuthenticated = _tokenStore.hasAccessToken;
+      _storeReviewAccount =
+          identity.isStoreReviewAccount &&
+          identity.hasPin &&
+          !identity.pinRequired &&
+          !identity.pinSetupRequired;
       pinSetupRequired = identity.pinSetupRequired || !identity.hasPin;
-      // Nuxt keeps the PIN unlock in sessionStorage. A fresh Flutter process
-      // likewise starts locked even if the backend session was PIN-verified.
-      pinRequired = isAuthenticated;
+      // Regular accounts start locked, as Nuxt does with sessionStorage.
+      // Only a freshly server-designated review identity is exempt.
+      pinRequired = isAuthenticated && !_storeReviewAccount;
       preferredLocale = identity.preferredLocale;
       startupRedirectPath = '';
       notifyListeners();
@@ -99,6 +106,7 @@ class AuthController extends ChangeNotifier {
       }
 
       // Network and server failures must not discard a refreshable session.
+      _storeReviewAccount = false;
       isAuthenticated = _tokenStore.hasSessionCredential;
       pinRequired = isAuthenticated;
       notifyListeners();
@@ -106,6 +114,7 @@ class AuthController extends ChangeNotifier {
   }
 
   void _setGuestSession({String redirectPath = ''}) {
+    _storeReviewAccount = false;
     isAuthenticated = false;
     pinRequired = false;
     pinSetupRequired = false;
@@ -121,6 +130,10 @@ class AuthController extends ChangeNotifier {
       password: password,
     );
     isAuthenticated = session.accessToken.isNotEmpty;
+    _storeReviewAccount =
+        session.isStoreReviewAccount &&
+        !session.pinRequired &&
+        !session.pinSetupRequired;
     pinRequired = session.pinRequired;
     pinSetupRequired = session.pinSetupRequired;
     preferredLocale = session.preferredLocale;
@@ -178,6 +191,10 @@ class AuthController extends ChangeNotifier {
 
   void applySession(CustomerSession session) {
     isAuthenticated = session.accessToken.isNotEmpty;
+    _storeReviewAccount =
+        session.isStoreReviewAccount &&
+        !session.pinRequired &&
+        !session.pinSetupRequired;
     pinRequired = session.pinRequired;
     pinSetupRequired = session.pinSetupRequired;
     isSecurityLocked = false;
@@ -279,7 +296,7 @@ class AuthController extends ChangeNotifier {
   }
 
   void lockForAppLifecycle() {
-    if (!isAuthenticated || pinRequired) return;
+    if (!isAuthenticated || pinRequired || _storeReviewAccount) return;
     pinRequired = true;
     notifyListeners();
   }
