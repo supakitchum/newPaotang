@@ -2,6 +2,14 @@
 
 set -euo pipefail
 
+case "${PRODUCT_BUNDLE_IDENTIFIER:-}" in
+  com.siamblend|com.siamblend.capture)
+    # Do not carry a previous build's Firebase configuration into the app.
+    rm -f "${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/GoogleService-Info.plist"
+    exit 0
+    ;;
+esac
+
 default_source="$PROJECT_DIR/Runner/GoogleService-Info.plist"
 source_path="${CUSTOMER_FLUTTER_FIREBASE_IOS_PLIST:-$default_source}"
 configuration="${CONFIGURATION:-Debug}"

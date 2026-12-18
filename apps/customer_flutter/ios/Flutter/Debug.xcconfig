@@ -6,3 +6,4 @@ CUSTOMER_FLUTTER_ASSOCIATED_DOMAIN=applinks:siamblend.com
 CUSTOMER_FLUTTER_WEBCREDENTIALS_DOMAIN=webcredentials:siamblend.com
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+#include "Store.xcconfig"

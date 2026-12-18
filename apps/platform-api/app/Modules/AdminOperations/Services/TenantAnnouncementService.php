@@ -174,6 +174,23 @@ class TenantAnnouncementService
                 return ['error' => 'resource_conflict'];
             }
 
+            // Review the saved article and its exact image again on every edit.
+            $normalized['play_source'] = null;
+            if (($payload['approve_play'] ?? false) === true) {
+                $source = is_string($payload['play_source'] ?? null) ? trim($payload['play_source']) : '';
+                $fields = array_replace($announcement->toArray(), $normalized);
+                $text = json_encode(array_intersect_key($fields, array_flip([
+                    'title', 'summary', 'body', 'title_i18n', 'summary_i18n', 'body_i18n', 'metadata_json',
+                ])), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($source === '' || mb_strlen($source) > 120 ||
+                    ($payload['reviewed_asset'] ?? null) !== $announcement->image_full_asset_id ||
+                    preg_match('~https?:|www\.|href=|<img|ซื้อ|เติมเงิน|โอนเงิน|รับแทง|ค่าคอม|รับเงินรางวัล|/buy|/topup|/affiliate|/cart|/checkout|/my-wallet|/activities|buy tickets|top.up|commission~iu', $source.$text)) {
+                    return ['error' => 'validation_failed', 'errors' => [
+                        'play_source' => ['Check the byline, artwork and lifestyle content before approval.'],
+                    ]];
+                }
+                $normalized['play_source'] = $source;
+            }
             $wasActive = $announcement->status === 'active';
             if ($normalized !== []) {
                 $announcement->fill($normalized)->save();
@@ -252,6 +269,7 @@ class TenantAnnouncementService
             }
 
             TenantAnnouncement::query()->forTenant($tenantId)->where('id', $announcementId)->update([
+                'play_source' => null,
                 'image_full_asset_id' => $assetIds['full'],
                 'image_thumb_asset_id' => $assetIds['thumb'],
                 'updated_at' => now(),
@@ -339,6 +357,7 @@ class TenantAnnouncementService
         return TenantAnnouncement::query()
             ->forTenant($tenantId)
             ->with(['fullAsset', 'thumbAsset'])
+            ->when(\App\Shared\Http\SiamblendPlay::active(), fn ($q) => $q->whereNotNull('play_source'))
             ->where('status', 'active')
             ->where(fn ($query) => $query->whereNull('display_start_at')->orWhere('display_start_at', '<=', $now))
             ->where(fn ($query) => $query->whereNull('display_end_at')->orWhere('display_end_at', '>', $now));
@@ -620,6 +639,7 @@ class TenantAnnouncementService
             'cover' => $thumbUrl,
             'cover_url' => $thumbUrl,
             'url' => '/news/'.(string) $row->slug,
+            'play_source' => $row->play_source,
             'metadata' => $row->metadata_json ?? [],
             'created_at' => $row->created_at?->toISOString(),
             'updated_at' => $row->updated_at?->toISOString(),
@@ -637,6 +657,11 @@ class TenantAnnouncementService
 
         if ($includeBody) {
             $resource['body'] = $this->localizedText($row->body_i18n ?? null, $row->body);
+        }
+
+        if (\App\Shared\Http\SiamblendPlay::active()) {
+            $resource['metadata'] = array_intersect_key($resource['metadata'], ['number_mentions' => true]);
+            unset($resource['title_i18n'], $resource['body_i18n'], $resource['summary_i18n']);
         }
 
         if (! $includeBody) {

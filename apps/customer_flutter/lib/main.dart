@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app/customer_app.dart';
+import 'core/config/siamblend_play.dart';
 import 'core/auth/auth_token_store.dart';
 import 'core/config/app_config.dart';
 import 'core/navigation/web_runtime.dart';
@@ -14,6 +15,7 @@ import 'shared/widgets/app_splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SiamblendPlay.initialize();
   if (!kIsWeb) {
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   }
@@ -29,7 +31,9 @@ Future<void> main() async {
     ),
   );
   await authTokenStore.restore();
-  final pushPlatform = await CustomerPushPlatform.initialize();
+  final pushPlatform = SiamblendPlay.active
+      ? CustomerPushPlatform.disabled()
+      : await CustomerPushPlatform.initialize();
   runApp(
     ProviderScope(
       overrides: [

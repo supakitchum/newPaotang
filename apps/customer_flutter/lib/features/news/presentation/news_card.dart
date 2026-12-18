@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
@@ -48,7 +49,12 @@ class NewsSideCard extends ConsumerWidget {
         final content = _NewsCardContent(
           title: title,
           summary: item.summary,
-          publishedAt: publishedAt,
+          publishedAt: SiamblendPlay.active
+              ? [
+                  item.playSource,
+                  publishedAt,
+                ].where((value) => value.isNotEmpty).join(' · ')
+              : publishedAt,
           showCategory: showCategory,
           summaryMaxLines: summaryMaxLines,
           canOpen: canOpen,

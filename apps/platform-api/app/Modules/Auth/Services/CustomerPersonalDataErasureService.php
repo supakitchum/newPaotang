@@ -4,6 +4,7 @@ namespace App\Modules\Auth\Services;
 
 use App\Models\Customer;
 use App\Models\CustomerAccountDeletionRequest;
+use App\Modules\PublicSite\Services\CreatorPostService;
 use App\Shared\Auth\StoreReviewAccount;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -31,6 +32,14 @@ class CustomerPersonalDataErasureService
         $id = (string) $customer->id;
         $phone = trim((string) $customer->phone);
         $now = now();
+        if (Schema::hasTable('creator_posts')) {
+            app(CreatorPostService::class)->remove($tenant, $id);
+        }
+        foreach (['creator_reports' => 'author_id', 'creator_blocks' => 'blocked_id'] as $table => $other) {
+            if (Schema::hasTable($table)) {
+                DB::table($table)->where('tenant_id', $tenant)->where($other, $id)->delete();
+            }
+        }
         if (Schema::hasTable('customer_external_auth_states')) {
             DB::table('customer_external_auth_states')->where('tenant_id', $tenant)
                 ->where('metadata_json->link_customer_id', $id)->delete();
@@ -47,7 +56,7 @@ class CustomerPersonalDataErasureService
             : [];
         // Child delivery rows have explicit cascading foreign keys. Each
         // operation is bounded to the exact tenant and consenting customer.
-        foreach (['customer_push_devices', 'customer_biometric_devices',
+        foreach (['creator_members', 'creator_reports', 'creator_blocks', 'creator_decisions', 'creator_follows', 'customer_push_devices', 'customer_biometric_devices',
             'customer_social_identities', 'customer_line_identities',
             'customer_notification_recipients', 'customer_password_reset_requests',
             'customer_biometric_challenges', 'customer_pin_assertions',

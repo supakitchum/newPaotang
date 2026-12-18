@@ -79,6 +79,15 @@ class CustomerPersonalDataErasureTest extends TestCase
             DB::table('creator_posts')->insert($owner + [
                 'id' => 'post_'.$author, 'body' => 'A post', 'images' => '[]', 'created_at' => now(),
             ]);
+            $otherId = $author === 'cus_erase' ? 'cus_other' : 'cus_erase';
+            DB::table('creator_members')->insert($owner + ['rules_version' => 'v1', 'accepted_at' => now()]);
+            DB::table('creator_blocks')->insert($owner + ['blocked_id' => $otherId]);
+            DB::table('creator_reports')->insert($owner + [
+                'author_id' => $otherId, 'post_id' => 'post_'.$otherId, 'target' => 'post', 'reason' => 'Report',
+            ]);
+            DB::table('creator_decisions')->insert($owner + [
+                'post_id' => 'post_'.$author, 'admin_id' => 'admin', 'action' => 'hide', 'reason' => 'Reason',
+            ]);
             DB::table('creator_follows')->insert($owner + ['source_name' => 'Example']);
         }
         CustomerSocialIdentity::query()->create([
@@ -100,7 +109,9 @@ class CustomerPersonalDataErasureTest extends TestCase
         $this->assertArrayNotHasKey('phone_reuse_digest', $fresh->toArray());
         $this->assertNull($request->fresh()->identity_snapshot_json);
         $this->assertNull($request->fresh()->reason_detail);
-        foreach (['creator_posts', 'creator_follows'] as $table) {
+        $this->assertDatabaseCount('creator_reports', 0);
+        $this->assertDatabaseCount('creator_blocks', 0);
+        foreach (['creator_posts', 'creator_follows', 'creator_members', 'creator_decisions'] as $table) {
             $this->assertDatabaseMissing($table, ['customer_id' => 'cus_erase']);
             $this->assertDatabaseHas($table, ['customer_id' => 'cus_other']);
         }

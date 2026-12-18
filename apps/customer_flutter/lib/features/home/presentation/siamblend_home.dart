@@ -83,6 +83,8 @@ class _SiamblendHome extends ConsumerWidget {
                   ? ResultSummaryCardVariant.siamblendCompact
                   : ResultSummaryCardVariant.siamblendFeatured,
             ),
+          if (SiamblendPlay.active)
+            ResultSourceNotice(draws: [if (selected != null) selected]),
           if (guest) ...[
             SizedBox(height: wide ? (selling ? 16 : 20) : 13),
             _SiamblendGuestActions(tall: wide && !selling),
@@ -319,18 +321,19 @@ class _SiamblendResultHeading extends StatelessWidget {
                               ),
                             ),
                           ),
-                          IconButton(
-                            onPressed: () => context.push('/term-reward'),
-                            icon: const Icon(Icons.info_outline, size: 16),
-                            tooltip: l10n.contentRewardTermsTitle,
-                            color: const Color(0xffc1d4eb),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
+                          if (!SiamblendPlay.active)
+                            IconButton(
+                              onPressed: () => context.push('/term-reward'),
+                              icon: const Icon(Icons.info_outline, size: 16),
+                              tooltip: l10n.contentRewardTermsTitle,
+                              color: const Color(0xffc1d4eb),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              visualDensity: VisualDensity.compact,
                             ),
-                            visualDensity: VisualDensity.compact,
-                          ),
                         ],
                       ),
                       if (title.isNotEmpty) ...[

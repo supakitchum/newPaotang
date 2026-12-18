@@ -21,9 +21,26 @@ class CreatorPostService
     {
     }
 
-    public function visible(string $tenant): Builder
+    public function visible(string $tenant, ?string $viewer = null): Builder
     {
         return DB::table('creator_posts')->where('tenant_id', $tenant)
+            ->whereNull('hidden_at')
+            ->where(function ($query) use ($viewer) {
+                $query->whereNotNull('play_approved_at');
+                if (! \App\Shared\Http\SiamblendPlay::active()) {
+                    $query->orWhere('requires_review', false);
+                }
+                if ($viewer) {
+                    $query->orWhere('customer_id', $viewer);
+                }
+            })
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('creator_members')
+                ->whereColumn('creator_members.tenant_id', 'creator_posts.tenant_id')
+                ->whereColumn('creator_members.customer_id', 'creator_posts.customer_id')->whereNotNull('suspended_at'))
+            ->when($viewer, fn ($q) => $q->whereNotExists(fn ($blocked) => $blocked->selectRaw('1')->from('creator_blocks')
+                ->whereColumn('creator_blocks.tenant_id', 'creator_posts.tenant_id')
+                ->where('creator_blocks.customer_id', $viewer)
+                ->whereColumn('creator_blocks.blocked_id', 'creator_posts.customer_id')))
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('customers')
                 ->whereColumn('customers.id', 'creator_posts.customer_id')
                 ->whereColumn('customers.tenant_id', 'creator_posts.tenant_id')
@@ -51,6 +68,7 @@ class CreatorPostService
 
             $row = [
                 'id' => $id, 'tenant_id' => $tenant, 'customer_id' => $session->customerId(),
+                'requires_review' => \App\Shared\Http\SiamblendPlay::active(),
                 'body' => $body, 'images' => json_encode($keys, JSON_THROW_ON_ERROR),
                 'storage_driver' => $driver, 'created_at' => now(),
             ];
@@ -99,6 +117,14 @@ class CreatorPostService
             $images[] = "/api/v1/public/creator-posts/$post->id/images/$i";
         }
 
+        if ($viewer !== null && ($post->requires_review || \App\Shared\Http\SiamblendPlay::active())
+            && empty($post->play_approved_at)) {
+            return [
+                'id' => $post->id, 'pending' => true, 'mine' => true, 'author' => strtoupper(substr($alias, 0, 8)),
+                'published_at' => Carbon::parse($post->created_at)->toISOString(),
+            ];
+        }
+
         return [
             'id' => $post->id, 'kind' => 'member', 'author' => strtoupper(substr($alias, 0, 8)),
             'mine' => $viewer === $post->customer_id, 'body' => $post->body,
@@ -109,6 +135,16 @@ class CreatorPostService
     public function photo(string $tenant, string $post, int $index): ?string
     {
         $row = $this->visible($tenant)->where('id', $post)->first();
+        return $this->readPhoto($row, $index);
+    }
+
+    public function moderationPhoto(string $tenant, string $post, int $index): ?string
+    {
+        return $this->readPhoto(DB::table('creator_posts')->where('tenant_id', $tenant)->where('id', $post)->first(), $index);
+    }
+
+    private function readPhoto(?object $row, int $index): ?string
+    {
         $key = $row ? json_decode($row->images, true)[$index] ?? null : null;
 
         return $key ? $this->storage->getUsingDriver(self::STORAGE, $key, $row->storage_driver) : null;

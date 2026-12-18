@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
@@ -35,9 +36,16 @@ class _AccountDeletionInfoScreenState
     final bootstrap = ref.watch(mobileBootstrapProvider);
     final data = bootstrap.valueOrNull;
     final siteName = data?.siteName ?? l10n.contentTermsSiteFallback;
-    final emailUri = customerEmailUri(data?.supportEmail ?? '');
-    final phoneUri = customerPhoneUri(data?.supportPhone ?? '');
-    final supportUri = customerHttpsUri(data?.supportUrl ?? '');
+    final email = SiamblendPlay.active
+        ? 'th.ganphanit@gmail.com'
+        : data?.supportEmail ?? '';
+    final emailUri = customerEmailUri(email);
+    final phoneUri = SiamblendPlay.active
+        ? null
+        : customerPhoneUri(data?.supportPhone ?? '');
+    final supportUri = SiamblendPlay.active
+        ? null
+        : customerHttpsUri(data?.supportUrl ?? '');
 
     return AppShell(
       title: l10n.accountDeletionTitle,
@@ -101,9 +109,7 @@ class _AccountDeletionInfoScreenState
                     onPressed: () => _openContact(emailUri),
                     icon: const Icon(Icons.email_outlined),
                     label: Text(
-                      l10n.accountDeletionContactSupportWithEmail(
-                        data!.supportEmail,
-                      ),
+                      l10n.accountDeletionContactSupportWithEmail(email),
                     ),
                   ),
                 if (phoneUri != null)

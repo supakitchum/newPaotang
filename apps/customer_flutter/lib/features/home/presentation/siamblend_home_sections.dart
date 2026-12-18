@@ -63,9 +63,16 @@ class _SiamblendHomeShortcuts extends StatelessWidget {
                   for (final menu in _menus.skip(start).take(3))
                     Expanded(
                       child: _SiamblendShortcutTile(
-                        id: menu.id,
+                        id: SiamblendPlay.active && menu.id == 'live'
+                            ? 'news'
+                            : menu.id,
                         imageSize: imageSize,
-                        onTap: _action(context, menu.path),
+                        onTap: _action(
+                          context,
+                          SiamblendPlay.active && menu.id == 'live'
+                              ? '/news'
+                              : menu.path,
+                        ),
                         isLive: menu.id == 'live' && isDrawLive,
                       ),
                     ),
@@ -134,11 +141,21 @@ class _SiamblendShortcutTile extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(
-                          'assets/images/home/siamblend/$id.webp',
-                          fit: BoxFit.cover,
-                          excludeFromSemantics: true,
-                        ),
+                        if (id == 'news')
+                          const ColoredBox(
+                            color: siamblendBlue,
+                            child: Icon(
+                              Icons.newspaper_rounded,
+                              color: siamblendGold,
+                              size: 42,
+                            ),
+                          )
+                        else
+                          Image.asset(
+                            'assets/images/home/siamblend/$id.webp',
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
                         if (isLive)
                           const PositionedDirectional(
                             top: 4,
@@ -159,7 +176,9 @@ class _SiamblendShortcutTile extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                context.l10n.homeShortcutLabel(id),
+                id == 'news'
+                    ? context.l10n.profileNewsAll
+                    : context.l10n.homeShortcutLabel(id),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: siamblendInk,

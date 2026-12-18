@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
 import '../../../core/tenant/mobile_bootstrap_controller.dart';
@@ -27,7 +28,7 @@ class TermsScreen extends ConsumerWidget {
       orElse: () => l10n.contentTermsDefaultContent(siteName),
     );
     final parsed = _ParsedTerms.fromContent(
-      content,
+      SiamblendPlay.active ? l10n.playTerms : content,
       fallbackTitle: l10n.contentTermsSectionTitle,
     );
 
@@ -79,7 +80,7 @@ class _PrivacyPolicyScreenState extends ConsumerState<PrivacyPolicyScreen> {
       orElse: () => null,
     );
     final parsed = _ParsedTerms.fromContent(
-      content,
+      SiamblendPlay.active ? l10n.playPrivacy : content,
       fallbackTitle: l10n.contentPrivacyTitle,
     );
 
@@ -104,7 +105,7 @@ class _PrivacyPolicyScreenState extends ConsumerState<PrivacyPolicyScreen> {
             ),
             if (_noticeMessage.isNotEmpty)
               _InfoInlineNotice(message: _noticeMessage),
-            if (isSafeExternalLinkUri(policyUri))
+            if (!SiamblendPlay.active && isSafeExternalLinkUri(policyUri))
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(

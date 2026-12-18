@@ -1,6 +1,7 @@
 import Flutter
 import LocalAuthentication
 import UIKit
+import UserNotifications
 import Darwin
 
 private final class SecureCaptureTextField: UITextField {
@@ -259,10 +260,21 @@ private final class IOSSecureCaptureProtector {
     return "\(namespace).biometric.p256"
   }
 
+  private var isSiamblendStore: Bool {
+    ["com.siamblend", "com.siamblend.capture"].contains(Bundle.main.bundleIdentifier ?? "")
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if isSiamblendStore {
+      // Also retire notifications from an earlier, transaction-enabled build.
+      application.unregisterForRemoteNotifications()
+      let center = UNUserNotificationCenter.current()
+      center.removeAllPendingNotificationRequests()
+      center.removeAllDeliveredNotifications()
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

@@ -89,6 +89,7 @@ class NewsItem {
     required this.url,
     required this.coverUrl,
     required this.publishedAt,
+    this.playSource = '',
     this.detailImageUrl = '',
     this.displayEndAt,
     this.numberMention,
@@ -153,6 +154,7 @@ class NewsItem {
         '';
 
     return NewsItem(
+      playSource: _firstString(payload, const ['play_source']) ?? '',
       id:
           _firstString(payload, const [
             'id',
@@ -273,6 +275,7 @@ class NewsItem {
   final String slug;
   final String url;
   final String coverUrl;
+  final String playSource;
   final String detailImageUrl;
   final Object? publishedAt;
   final Object? displayEndAt;

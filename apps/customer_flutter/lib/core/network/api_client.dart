@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_token_store.dart';
 import '../auth/customer_session_replacement_controller.dart';
 import '../config/app_config.dart';
+import '../config/siamblend_play.dart';
 import '../i18n/app_locale.dart';
 import '../i18n/customer_locale_controller.dart';
 import '../utils/idempotency_key.dart';
@@ -38,7 +39,44 @@ class ApiClient {
        _localeTagResolver = localeTagResolver,
        _onSessionReplaced = onSessionReplaced,
        _tenantHost = config.normalizedTenantHost,
-       _dio = _configuredDio(config.apiBaseUrl, dio);
+       _dio = _configuredDio(config.apiBaseUrl, dio) {
+    if (SiamblendPlay.active) {
+      _dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (!SiamblendPlay.apiAllowed(
+              options.path,
+              method: options.method,
+              data: options.data,
+            )) {
+              return handler.reject(
+                DioException(
+                  requestOptions: options,
+                  error: 'Unavailable on this channel',
+                ),
+              );
+            }
+            options.followRedirects = false;
+            options.headers[SiamblendPlay.header] = SiamblendPlay.channel;
+            handler.next(options);
+          },
+          onResponse: (response, handler) {
+            // Never display stale shared caches or data from a pre-policy API.
+            if (response.headers.value(SiamblendPlay.header) !=
+                SiamblendPlay.channel) {
+              return handler.reject(
+                DioException(
+                  requestOptions: response.requestOptions,
+                  error: 'Channel mismatch',
+                ),
+              );
+            }
+            handler.next(response);
+          },
+        ),
+      );
+    }
+  }
 
   final AuthTokenStore _tokenStore;
   final String _localeTag;

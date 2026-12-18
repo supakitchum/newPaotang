@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/siamblend_play.dart';
 import '../security/web_privacy_mode.dart';
 import 'mobile_bootstrap_controller.dart';
 
@@ -9,6 +10,7 @@ final customerPlatformKeyProvider = Provider<String>((_) {
 });
 
 final customerWalletEnabledProvider = Provider<bool>((ref) {
+  if (SiamblendPlay.active) return false;
   return ref
           .watch(mobileBootstrapProvider)
           .valueOrNull
@@ -138,6 +140,7 @@ bool mobileWebPrivacyGuardFallbackForPlatform(String platform) {
 }
 
 bool mobileCustomerRouteAllowed(MobileBootstrap? bootstrap, String route) {
+  if (SiamblendPlay.active && !SiamblendPlay.routeAllowed(route)) return false;
   if (bootstrap == null) return true;
   final path = _customerFeaturePath(route);
   final policy = _customerRouteFeaturePolicy(path);
@@ -149,6 +152,7 @@ String? mobileCustomerDisabledRouteRedirect(
   MobileBootstrap? bootstrap,
   String route,
 ) {
+  if (SiamblendPlay.active && !SiamblendPlay.routeAllowed(route)) return '/';
   if (mobileCustomerRouteAllowed(bootstrap, route)) return null;
   final path = _customerFeaturePath(route);
   final fallbacks = _customerRouteFallbacks(path);

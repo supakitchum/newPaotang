@@ -26,11 +26,20 @@ class CreatorFeedTest extends TestCase
         $this->insertActivePartnerTenantWithDomain('par_other', 'ten_other', 'other.example.test');
     }
 
+    private function accepted(string $token): self
+    {
+        $this->withToken($token)->postJson(self::HOST.'/api/v1/customer/creator-rules', [
+            'version' => '2026-12-18', 'accepted' => true,
+        ])->assertOk();
+
+        return $this;
+    }
+
     public function test_text_posts_are_public_without_account_details_and_paged_with_a_stable_cursor(): void
     {
         $this->postJson(self::MEMBER_URL, ['body' => 'test'])->assertUnauthorized();
         $this->freezeSecond();
-        $this->withToken($this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6))));
+        $this->accepted($this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6))));
         foreach (['first', 'second', 'third'] as $body) {
             $this->postJson(self::MEMBER_URL, ['body' => $body, 'kind' => 'creator', 'author' => 'fake'])
                 ->assertCreated()->assertJsonPath('kind', 'member')->assertJsonPath('mine', true);
@@ -67,7 +76,7 @@ class CreatorFeedTest extends TestCase
             ->assertJsonPath('data.0.numbers', ['07', '001'])->assertJsonPath('data.0.slug', 'lotus');
         $this->getJson(self::PUBLIC_URL.'?filter=following')->assertUnauthorized();
         $token = $this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6)));
-        $this->withToken($token)->postJson(self::MEMBER_URL, ['body' => 'member'])->assertCreated();
+        $this->accepted($token)->postJson(self::MEMBER_URL, ['body' => 'member'])->assertCreated();
         $first = $this->getJson(self::MEMBER_URL.'?limit=1')->assertOk()->assertJsonPath('data.0.kind', 'member');
         $this->getJson(self::MEMBER_URL.'?cursor='.$first->json('meta.next_cursor'))->assertOk()
             ->assertJsonPath('data.0.kind', 'creator');
@@ -79,7 +88,7 @@ class CreatorFeedTest extends TestCase
             ->assertJsonPath('data.0.following', true);
         $this->withToken($this->issueCustomerToken('ten_feed', 'cus_second'))
             ->getJson(self::MEMBER_URL.'?filter=following')->assertOk()->assertJsonCount(0, 'data');
-        $this->withToken($token)->postJson(self::MEMBER_URL.'/lotus/follow', ['following' => false])->assertOk();
+        $this->accepted($token)->postJson(self::MEMBER_URL.'/lotus/follow', ['following' => false])->assertOk();
         $this->getJson(self::MEMBER_URL.'?filter=following')->assertOk()->assertJsonCount(0, 'data');
     }
 
@@ -87,7 +96,7 @@ class CreatorFeedTest extends TestCase
     {
         $disk = Storage::fake(config('lottery_images.disk', 'lottery_images'));
         $token = $this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6)));
-        $result = $this->withToken($token)->post(self::MEMBER_URL, ['images' => [
+        $result = $this->accepted($token)->post(self::MEMBER_URL, ['images' => [
             UploadedFile::fake()->image('one.jpg', 60, 30), UploadedFile::fake()->image('two.png'),
         ]], ['Accept' => 'application/json'])->assertCreated()->assertJsonCount(2, 'images');
         $this->assertCount(2, $disk->allFiles());
@@ -104,13 +113,13 @@ class CreatorFeedTest extends TestCase
     public function test_post_limit_is_per_account_and_pin_is_required(): void
     {
         $author = 'cus_'.bin2hex(random_bytes(6));
-        $this->withToken($this->issueCustomerToken('ten_feed', $author));
+        $this->accepted($this->issueCustomerToken('ten_feed', $author));
         for ($i = 0; $i < 6; $i++) {
             $this->postJson(self::MEMBER_URL, ['body' => 'Message '.$i])->assertCreated();
         }
         $this->postJson(self::MEMBER_URL, ['body' => 'Blocked'])->assertStatus(429);
         $other = 'cus_'.bin2hex(random_bytes(6));
-        $this->withToken($this->issueCustomerToken('ten_feed', $other))
+        $this->accepted($this->issueCustomerToken('ten_feed', $other))
             ->postJson(self::MEMBER_URL, ['body' => 'Different member'])->assertCreated();
         DB::table('customer_auth_sessions')->where('customer_id', $other)->update(['pin_verified_at' => null]);
         $this->postJson(self::MEMBER_URL, ['body' => 'Locked'])->assertForbidden()->assertJsonPath('error.code', 'pin_required');
@@ -119,7 +128,7 @@ class CreatorFeedTest extends TestCase
 
     public function test_invalid_posts_are_rejected_and_news_switch_applies(): void
     {
-        $this->withToken($this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6))));
+        $this->accepted($this->issueCustomerToken('ten_feed', 'cus_'.bin2hex(random_bytes(6))));
         $this->postJson(self::MEMBER_URL, ['body' => '   '])->assertUnprocessable();
         $this->postJson(self::MEMBER_URL, ['body' => str_repeat('ก', 1501)])->assertUnprocessable();
         foreach ([

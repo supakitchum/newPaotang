@@ -98,6 +98,10 @@ Route::get('/public/creator-posts', [CreatorFeedController::class, 'index']);
 Route::get('/public/creator-posts/{post}/images/{index}', [CreatorFeedController::class, 'image'])->whereNumber('index');
 Route::middleware('customer.auth')->group(function (): void {
     Route::get('/customer/creator-posts', [CreatorFeedController::class, 'index']);
+    Route::get('/customer/creator-rules', [CreatorFeedController::class, 'rules']);
+    Route::post('/customer/creator-rules', [CreatorFeedController::class, 'accept']);
+    Route::post('/customer/creator-posts/{post}/reports', [CreatorFeedController::class, 'report']);
+    Route::post('/customer/creator-posts/{post}/block', [CreatorFeedController::class, 'block']);
     Route::post('/customer/creator-posts', [CreatorFeedController::class, 'store']);
     Route::delete('/customer/creator-posts/{post}', [CreatorFeedController::class, 'destroy']);
     Route::post('/customer/creator-posts/{post}/follow', [CreatorFeedController::class, 'follow']);
@@ -767,6 +771,11 @@ Route::patch('/admin/tenant/redirects/{redirect_id}', [TenantSeoController::clas
     ->middleware(['admin.auth', 'admin.scope:tenant']);
 Route::delete('/admin/tenant/redirects/{redirect_id}', [TenantSeoController::class, 'deleteRedirect'])
     ->middleware(['admin.auth', 'admin.scope:tenant']);
+Route::middleware(['admin.auth', 'admin.scope:tenant'])->group(function (): void {
+    Route::get('/admin/tenant/community/{post}/images/{index}', [\App\Modules\AdminOperations\Http\Controllers\CommunityController::class, 'image'])->whereNumber('index');
+    Route::get('/admin/tenant/community', [\App\Modules\AdminOperations\Http\Controllers\CommunityController::class, 'index']);
+    Route::post('/admin/tenant/community/{post}', [\App\Modules\AdminOperations\Http\Controllers\CommunityController::class, 'decide']);
+});
 Route::get('/admin/tenant/announcements', [TenantAnnouncementController::class, 'index'])
     ->middleware(['admin.auth', 'admin.scope:tenant']);
 Route::post('/admin/tenant/announcements', [TenantAnnouncementController::class, 'store'])

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../config/siamblend_play.dart';
 import 'app_locale.dart';
 import '../utils/formatters.dart';
 
@@ -70,8 +71,10 @@ class CustomerLocalizations {
   String support(String key) => _text('support.$key');
 
   String get loginTitle => _text('auth.login.title');
-  String get loginHeroBadge => _text('auth.login.hero_badge');
-  String get loginHeroDescription => _text('auth.login.hero_description');
+  String get loginHeroBadge =>
+      SiamblendPlay.active ? 'Siamblend' : _text('auth.login.hero_badge');
+  String get loginHeroDescription =>
+      SiamblendPlay.active ? playIntro : _text('auth.login.hero_description');
   String get loginFormTitle => _text('auth.login.form_title');
   String get loginFormDescription => _text('auth.login.form_description');
   String get loginIdentifierLabel => _text('auth.login.identifier_label');
@@ -168,7 +171,9 @@ class CustomerLocalizations {
     ).replaceAll('{site}', siteName);
   }
 
-  String get registerHeroDescription => _text('auth.register.hero_description');
+  String get registerHeroDescription => SiamblendPlay.active
+      ? playIntro
+      : _text('auth.register.hero_description');
   String get registerFormTitle => _text('auth.register.form_title');
   String get registerFormDescription => _text('auth.register.form_description');
   String get registerHeaderTitle => _text('auth.register.header_title');
@@ -491,6 +496,25 @@ class CustomerLocalizations {
   String get creatorsPhotoLimit => _text('creators.photo_limit');
   String get creatorsPhotoError => _text('creators.photo_error');
   String get creatorsRemovePhoto => _text('creators.remove_photo');
+  String get playIntro => _text('safety.playIntro');
+  String get playResultsSource => _text('safety.playResultsSource');
+  String get playTerms => _text('safety.playTerms');
+  String get playPrivacy => _text('safety.playPrivacy');
+  String get communityRules => _text('safety.communityRules');
+  String get communityPolicy => _text('safety.communityPolicy');
+  String get communityAccept => _text('safety.communityAccept');
+  String get communityAgree => _text('safety.communityAgree');
+  String get communityUnavailable => _text('safety.communityUnavailable');
+  String get communityReportPost => _text('safety.communityReportPost');
+  String get communityReportUser => _text('safety.communityReportUser');
+  String get communityBlock => _text('safety.communityBlock');
+  String get communityBlockConfirm => _text('safety.communityBlockConfirm');
+  String get communityBlocked => _text('safety.communityBlocked');
+  String get communityReason => _text('safety.communityReason');
+  String get communityReported => _text('safety.communityReported');
+  String get communityPending => _text('safety.communityPending');
+  String get communityPendingLabel => _text('safety.communityPendingLabel');
+  String get communityOptions => _text('safety.communityOptions');
   String get creatorsPost => _text('creators.post');
   String get creatorsPosted => _text('creators.posted');
   String get creatorsFailed => _text('creators.failed');
@@ -1410,13 +1434,18 @@ class CustomerLocalizations {
   String get profileLoggingOut => _text('profile.logging_out');
 
   String get accountDeletionTitle => _text('account_deletion.title');
-  String accountDeletionPublicIntro(String site) =>
-      _text('account_deletion.public.intro').replaceAll('{site}', site);
-  String get accountDeletionPublicSteps =>
-      _text('account_deletion.public.steps');
-  String get accountDeletionPublicOpenRequest =>
-      _text('account_deletion.public.open_request');
-  String get accountDeletionPublicHelp => _text('account_deletion.public.help');
+  String accountDeletionPublicIntro(String site) => SiamblendPlay.active
+      ? accountDeletionTitle
+      : _text('account_deletion.public.intro').replaceAll('{site}', site);
+  String get accountDeletionPublicSteps => SiamblendPlay.active
+      ? _text('safety.deleteSteps')
+      : _text('account_deletion.public.steps');
+  String get accountDeletionPublicOpenRequest => SiamblendPlay.active
+      ? accountDeletionOpenRequest
+      : _text('account_deletion.public.open_request');
+  String get accountDeletionPublicHelp => SiamblendPlay.active
+      ? _text('safety.deleteHelp')
+      : _text('account_deletion.public.help');
   String get accountDeletionPublicNoContact =>
       _text('account_deletion.public.no_contact');
   String get accountDeletionHeroTitle => _text('account_deletion.hero.title');
@@ -1453,11 +1482,14 @@ class CustomerLocalizations {
       _text('account_deletion.launch_failed');
   String get accountDeletionImpactTitle =>
       _text('account_deletion.impact.title');
-  String get accountDeletionImpactBody => _text('account_deletion.impact.body');
+  String get accountDeletionImpactBody => SiamblendPlay.active
+      ? _text('safety.deleteImpact')
+      : _text('account_deletion.impact.body');
   String get accountDeletionEligibilityReady =>
       _text('account_deletion.eligibility.ready');
-  String get accountDeletionEligibilityBlocked =>
-      _text('account_deletion.eligibility.blocked');
+  String get accountDeletionEligibilityBlocked => SiamblendPlay.active
+      ? _text('safety.deleteBlocked')
+      : _text('account_deletion.eligibility.blocked');
   String get accountDeletionReasonTitle =>
       _text('account_deletion.reason.title');
   String get accountDeletionReasonDetail =>
@@ -3580,6 +3612,40 @@ const _localizedValues = <String, Map<String, String>>{
     'creators.photo_error':
         'เลือกรูป JPG, PNG, WebP หรือ GIF ได้สูงสุด 6 รูป รูปละไม่เกิน 5 MB',
     'creators.remove_photo': 'เอารูปออก',
+    'safety.playIntro':
+        'อ่านข่าว ตรวจผล ดูสถิติ และแลกเปลี่ยนเรื่องราวกับชุมชน',
+    'safety.playResultsSource':
+        'Siamblend เป็นบริการข้อมูลของเอกชน ไม่ได้เป็นตัวแทนของหน่วยงานรัฐ โปรดตรวจผลอีกครั้งกับสำนักงานสลากกินแบ่งรัฐบาล',
+    'safety.playTerms':
+        'Siamblend ให้บริการข้อมูลและชุมชนโดยบริษัท ฐ. การพาณิชย์ จำกัด ผลและสถิติใช้เพื่อประกอบการตรวจสอบเท่านั้น ความเชื่อและเรื่องเล่าของสมาชิกไม่รับรองผลในอนาคต ตรวจสอบผลกับสำนักงานสลากกินแบ่งรัฐบาลเสมอ ก่อนโพสต์ต้องยอมรับกติกาชุมชน ติดต่อ th.ganphanit@gmail.com',
+    'safety.playPrivacy':
+        'บริษัท ฐ. การพาณิชย์ จำกัด ใช้ข้อมูลบัญชี เบอร์โทร ข้อมูลการเข้าสู่ระบบและอุปกรณ์เพื่อยืนยันตัวตน รักษาความปลอดภัย และดูแลบริการ ผู้ให้บริการยืนยันตัวตน ส่ง OTP และจัดเก็บไฟล์ประมวลผลข้อมูลตามหน้าที่\n\nโพสต์ รูป ชื่อแฝง และเวลาที่เผยแพร่เป็นสาธารณะ ข้อมูลติดตาม การยอมรับกติกา รายงาน การบล็อก และผลพิจารณาใช้ดูแลชุมชน ผู้ดูแลตรวจข้อความและรูปได้ หลีกเลี่ยงข้อมูลส่วนบุคคลในรูปและข้อความ\n\nลบโพสต์ของตนได้จากหน้าชุมชน เมื่อดำเนินการลบบัญชีเสร็จ ระบบลบข้อมูลชุมชนที่ผูกกับบัญชี ข้อมูลที่กฎหมายกำหนดอาจต้องเก็บต่อ ติดต่อขอเข้าถึง แก้ไข หรือลบข้อมูลได้ที่ th.ganphanit@gmail.com',
+    'safety.communityRules': 'กติกาชุมชน',
+    'safety.communityPolicy':
+        'โพสต์ รูป และชื่อแฝงของคุณจะเป็นสาธารณะ ห้ามขายสลาก รับแทง ชวนจ่ายเงินด้วยลิงก์หรือ QR หลอกลวง คุกคาม ลงเนื้อหาทางเพศ หรือเปิดเผยข้อมูลส่วนตัวของผู้อื่น ใช้เฉพาะรูปที่มีสิทธิ์เผยแพร่ ผู้ดูแลอาจซ่อนโพสต์หรือระงับสิทธิ์ในชุมชนได้',
+    'safety.communityAccept': 'อ่านและยอมรับกติกา',
+    'safety.communityAgree': 'ยอมรับกติกา',
+    'safety.communityUnavailable': 'บัญชีนี้ถูกระงับสิทธิ์โพสต์',
+    'safety.communityReportPost': 'รายงานโพสต์',
+    'safety.communityReportUser': 'รายงานผู้ใช้',
+    'safety.communityBlock': 'บล็อกผู้ใช้',
+    'safety.communityBlockConfirm':
+        'คุณจะไม่เห็นโพสต์ของผู้ใช้นี้เมื่อเข้าสู่ระบบ',
+    'safety.communityBlocked': 'บล็อกผู้ใช้แล้ว',
+    'safety.communityReason': 'เหตุผลที่รายงาน (ไม่ต้องใส่ข้อมูลส่วนตัว)',
+    'safety.communityReported': 'ส่งรายงานให้ผู้ดูแลแล้ว',
+    'safety.communityPending':
+        'ส่งโพสต์แล้ว รอผู้ดูแลตรวจข้อความและรูปก่อนแสดงในแอป',
+    'safety.communityPendingLabel': 'รอตรวจสอบ',
+    'safety.communityOptions': 'จัดการโพสต์',
+    'safety.deleteSteps':
+        'เข้าสู่ระบบ เลือกลบบัญชี อ่านผลกระทบและยืนยันด้วย PIN และ OTP ตรวจสถานะคำขอได้จากหน้าเดิม',
+    'safety.deleteHelp':
+        'หากเข้าไม่ได้ ให้ส่งคำขอทางอีเมล ห้ามส่งรหัสผ่าน PIN หรือ OTP',
+    'safety.deleteImpact':
+        'คำขอมีผลกับบัญชีเดียวกันทุกช่องทาง ระหว่างรอ 7 วัน บัญชีจะอ่านได้อย่างเดียว เมื่อปิดบัญชีจะลบโพสต์ รูป และข้อมูลชุมชน ข้อมูลที่กฎหมายกำหนดอาจต้องเก็บต่อ เบอร์เดิมสมัครใหม่ได้หลังปิดบัญชี 90 วัน',
+    'safety.deleteBlocked':
+        'ยังมีรายการค้างในบัญชี ติดต่อ th.ganphanit@gmail.com เพื่อดำเนินการต่อ',
     'creators.post': 'โพสต์',
     'creators.posted': 'เผยแพร่โพสต์แล้ว',
     'creators.failed': 'ทำรายการไม่สำเร็จ ลองอีกครั้ง',
@@ -5751,6 +5817,41 @@ const _localizedValues = <String, Map<String, String>>{
     'creators.photo_error':
         'Choose up to 6 JPG, PNG, WebP or GIF files, up to 5 MB each',
     'creators.remove_photo': 'Remove photo',
+    'safety.playIntro':
+        'Read news, check results, explore statistics and join the community.',
+    'safety.playResultsSource':
+        'Results published by Siamblend, a private service independent of the government. Verify results with the Government Lottery Office.',
+    'safety.playTerms':
+        'Siamblend is a private information and community service by TH.GANPHANIT COMPANY LIMITED. Check results against the Government Lottery Office. Stories and past results cannot predict future outcomes. Accept the community rules before posting. Contact th.ganphanit@gmail.com.',
+    'safety.playPrivacy':
+        'TH.GANPHANIT COMPANY LIMITED uses account, phone, sign-in and device data for authentication, security and service operations. Identity, OTP and storage providers process relevant data.\n\nPublished posts, photos, aliases and dates are public. We use follows, rules acceptance, reports, blocks and decisions for community safety. Moderators can review posts and images. Keep personal details out of your posts.\n\nYou can remove your posts. Completed account erasure removes linked community data. Records required by law may be retained. Request access, correction or deletion at th.ganphanit@gmail.com.',
+    'safety.communityRules': 'Community rules',
+    'safety.communityPolicy':
+        'Your posts, photos and alias will be public. No sales, betting, payment links or QR codes, fraud, harassment, sexual content or exposure of private information. Share only photos you have rights to. Moderators may hide posts or suspend participation.',
+    'safety.communityAccept': 'Read and accept the rules',
+    'safety.communityAgree': 'I agree',
+    'safety.communityUnavailable':
+        'Posting has been suspended for this account.',
+    'safety.communityReportPost': 'Report post',
+    'safety.communityReportUser': 'Report user',
+    'safety.communityBlock': 'Block user',
+    'safety.communityBlockConfirm':
+        'You will no longer see this member’s posts while signed in.',
+    'safety.communityBlocked': 'User blocked',
+    'safety.communityReason': 'Reason for reporting (omit personal details)',
+    'safety.communityReported': 'Report sent to moderators',
+    'safety.communityPending':
+        'Submitted for review before appearing in the app',
+    'safety.communityPendingLabel': 'Awaiting review',
+    'safety.communityOptions': 'Post options',
+    'safety.deleteSteps':
+        'Sign in, select Delete account, read the impact and confirm using your PIN and OTP. Track the request here.',
+    'safety.deleteHelp':
+        'If you cannot sign in, request deletion by email. Never send your password, PIN or OTP.',
+    'safety.deleteImpact':
+        'Deletion applies across services. Your account will be read-only for 7 days. Closing it removes posts, photos and community data. Legally required records may be retained. The number can be reused after 90 days.',
+    'safety.deleteBlocked':
+        'Your account has pending items. Contact th.ganphanit@gmail.com for help.',
     'creators.post': 'Post',
     'creators.posted': 'Post published',
     'creators.failed': 'Could not complete your request. Try again.',

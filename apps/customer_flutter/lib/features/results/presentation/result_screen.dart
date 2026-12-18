@@ -67,6 +67,14 @@ class ResultScreen extends ConsumerWidget {
                               padding: EdgeInsets.zero,
                               physics: const AlwaysScrollableScrollPhysics(),
                               children: [
+                                ResultSourceNotice(
+                                  draws: [
+                                    if (result.valueOrNull?.selectedResult
+                                        case final draw?)
+                                      draw,
+                                    ...?result.valueOrNull?.history,
+                                  ],
+                                ),
                                 _ResultsHistorySheet(
                                   result: result,
                                   indexPath: indexPath,

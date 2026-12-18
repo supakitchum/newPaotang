@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/utils/formatters.dart';
@@ -8,6 +9,40 @@ import '../../../shared/widgets/customer_page_body.dart';
 import '../../../shared/widgets/siamblend_layout.dart';
 import '../data/result_models.dart';
 import 'result_visual_tokens.dart';
+
+class ResultSourceNotice extends StatelessWidget {
+  const ResultSourceNotice({this.draws = const [], super.key});
+  final Iterable<RewardResultGame> draws;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!SiamblendPlay.active) return const SizedBox.shrink();
+    final sources = draws
+        .map((draw) => draw.publisher)
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    return Container(
+      width: double.infinity,
+      color: siamblendSurface,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sources.isNotEmpty)
+            Text(
+              sources.join(' · '),
+              style: siamblendText(13, weight: FontWeight.w600),
+            ),
+          Text(context.l10n.playResultsSource, style: siamblendText(13)),
+          const SelectableText(
+            'https://www.glo.or.th/mission/reward-payment/check-reward',
+            style: TextStyle(color: siamblendBlue, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class ResultPageBody extends StatelessWidget {
   const ResultPageBody({required this.child, super.key});
@@ -200,7 +235,7 @@ class _ResultFeaturedHeader extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const _ResultInfoLink(),
+                  if (!SiamblendPlay.active) const _ResultInfoLink(),
                 ],
               ),
               const SizedBox(height: 6),

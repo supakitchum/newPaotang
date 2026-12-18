@@ -1,5 +1,11 @@
 # customer_flutter
 
+Siamblend on iOS and Android uses the same restricted mobile routes and moderation queue.
+See [mobile QA and API requirements](../../docs/siamblend-play-android-qa.md).
+The API must recognize and echo the matching `X-Siamblend-Channel` value before clients are distributed.
+For iOS, Xcode prepares the plugin registrar, Info.plist and privacy manifest in DerivedSources.
+Run `python3 -B -m unittest discover -s ios/scripts` to check the generated inputs for both app variants.
+
 Native-first customer app for NewPaotang partners. The app targets iOS,
 Android, and Web while keeping the same backend/API contract as the current
 Nuxt customer UI.

@@ -1,3 +1,4 @@
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/navigation/customer_link_launcher.dart';
 import '../data/news_models.dart';
 
@@ -6,6 +7,12 @@ bool hasNewsTarget(NewsItem item) {
 }
 
 String? newsInternalPath(NewsItem item) {
+  if (SiamblendPlay.active) {
+    final path = '/news/${item.slug.trim()}';
+    return item.playSource.isNotEmpty && SiamblendPlay.routeAllowed(path)
+        ? path
+        : null;
+  }
   final url = item.url.trim();
   if (url.isNotEmpty) return safeNewsInternalPath(url);
 
@@ -15,6 +22,7 @@ String? newsInternalPath(NewsItem item) {
 }
 
 Uri? newsExternalUri(NewsItem item) {
+  if (SiamblendPlay.active) return null;
   final value = item.url.trim();
   if (value.isEmpty) return null;
 
@@ -25,6 +33,10 @@ Uri? newsExternalUri(NewsItem item) {
 
 String? safeNewsInternalPath(String value) {
   final trimmed = value.trim();
+  if (SiamblendPlay.active &&
+      (!trimmed.startsWith('/news/') || !SiamblendPlay.routeAllowed(trimmed))) {
+    return null;
+  }
   if (trimmed == '#' || trimmed.startsWith('//')) return null;
 
   final uri = Uri.tryParse(trimmed);

@@ -42,6 +42,7 @@ class CreatorPost {
       slug = row['slug'] as String? ?? '',
       canFollow = row['can_follow'] == true,
       following = row['following'] == true,
+      pending = row['pending'] == true,
       mine = row['mine'] == true;
 
   final String id;
@@ -55,6 +56,7 @@ class CreatorPost {
   final bool canFollow;
   final bool following;
   final bool mine;
+  final bool pending;
 }
 
 typedef CreatorPage = ({List<CreatorPost> items, String? nextCursor});
@@ -111,6 +113,38 @@ class CreatorRepository {
       data: data,
     );
     return CreatorPost.fromJson(unwrapPayload(result.data), _resolve);
+  }
+
+  static const rulesVersion = '2026-12-18';
+
+  Future<({bool accepted, bool suspended})> rules() async {
+    final response = await _api.get<Map<String, dynamic>>(
+      '/customer/creator-rules',
+    );
+    final data = unwrapPayload(response.data);
+    if (data['version'] != rulesVersion) throw const FormatException();
+    return (
+      accepted: data['accepted'] == true,
+      suspended: data['suspended'] == true,
+    );
+  }
+
+  Future<void> agree() async {
+    await _api.post<void>(
+      '/customer/creator-rules',
+      data: {'version': rulesVersion, 'accepted': true},
+    );
+  }
+
+  Future<void> report(String id, String target, String reason) async {
+    await _api.post<void>(
+      '$_memberPath/$id/reports',
+      data: {'target': target, 'reason': reason},
+    );
+  }
+
+  Future<void> block(String id) async {
+    await _api.post<void>('$_memberPath/$id/block');
   }
 
   Future<void> follow(String postId, bool following) async {

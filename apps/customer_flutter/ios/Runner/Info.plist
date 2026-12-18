@@ -58,7 +58,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to confirm your identity instead of a 6-digit PIN for protected actions.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ใช้เพื่อเลือกรูปสลิปชำระเงินสำหรับส่งให้ร้านค้าตรวจสอบรายการเติมเงิน</string>
+	<string>เลือกรูปเพื่อแนบโพสต์ชุมชน เช่น ภาพประกอบเรื่องที่คุณแชร์ รูปที่ผ่านการตรวจจะแสดงต่อสาธารณะ</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

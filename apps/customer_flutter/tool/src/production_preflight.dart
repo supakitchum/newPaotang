@@ -3807,22 +3807,39 @@ Set<String> _iosImagePickerSources(String projectRoot) {
   return sources;
 }
 
+bool _isSiamblendStoreBundle(ProductionPreflightInput input) => const {
+  'com.siamblend',
+  'com.siamblend.capture',
+}.contains(input.iosBundleId?.trim());
+
 void _checkIosEntitlements(
   ProductionPreflightInput input,
   List<ProductionPreflightIssue> issues,
 ) {
-  final file = File(_join(input.projectRoot, 'ios/Runner/Runner.entitlements'));
+  final store = _isSiamblendStoreBundle(input);
+  final path = store
+      ? 'ios/Runner/Runner-Siamblend.entitlements'
+      : 'ios/Runner/Runner.entitlements';
+  final file = File(_join(input.projectRoot, path));
   if (!file.existsSync()) {
     issues.add(
-      const ProductionPreflightIssue(
+      ProductionPreflightIssue(
         code: 'ios_entitlements_missing',
-        message: 'iOS Runner.entitlements was not found.',
+        message: 'iOS $path was not found.',
       ),
     );
     return;
   }
 
   final source = file.readAsStringSync();
+  if (store && source.contains('aps-environment')) {
+    issues.add(
+      const ProductionPreflightIssue(
+        code: 'ios_store_push_entitlement',
+        message: 'Siamblend must not register for remote notifications.',
+      ),
+    );
+  }
   _requireAllSnippets(
     source,
     const [
@@ -3925,12 +3942,18 @@ void _checkIosProjectConfig(
   }
 
   final source = file.readAsStringSync();
+  const channelEntitlements =
+      r'CODE_SIGN_ENTITLEMENTS = "Runner/Runner$(RUNNER_STORE_SUFFIX).entitlements";';
+  final requiresChannel =
+      _isSiamblendStoreBundle(input) || source.contains(channelEntitlements);
   _requireSnippet(
     source,
-    'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;',
+    requiresChannel
+        ? channelEntitlements
+        : 'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;',
     const ProductionPreflightIssue(
       code: 'ios_entitlements_project_config_missing',
-      message: 'iOS Runner target must reference Runner/Runner.entitlements.',
+      message: 'Check the signing entitlements for this iOS application.',
     ),
     issues,
   );

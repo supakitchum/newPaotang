@@ -206,6 +206,11 @@ class RewardEngineTest extends TestCase
             ->assertJsonPath('game_id', $world['game_id'])
             ->assertJsonPath('reward_version', $published['version']);
 
+        $this->getJson('http://'.$world['host'].'/api/v1/public/results/history?limit=10', [
+            'X-Siamblend-Channel' => 'android-play-v1',
+        ])->assertOk()->assertJsonPath('data.0.game_id', $world['game_id'])
+            ->assertJsonPath('data.0.status', 'published')->assertJsonStructure(['data' => [['publisher', 'prizes']]]);
+
         $this->getJson('http://'.$world['host'].'/api/v1/public/results/history?limit=3')
             ->assertOk()
             ->assertHeader('ETag')

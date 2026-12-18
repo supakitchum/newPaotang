@@ -118,6 +118,8 @@ android {
     defaultConfig {
         applicationId = customerFlutterApplicationId
             ?: "com.newpaotang.customer_flutter"
+        manifestPlaceholders["customerPushEnabled"] =
+            (applicationId !in setOf("com.siamblend", "com.siamblend.capture")).toString()
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -46,6 +46,7 @@
               {{ row.title }}
             </button>
             <div class="text-muted fs-12">{{ row.slug }}</div>
+            <span v-if="row.play_source" class="badge bg-success-transparent text-success">Android / iOS · {{ row.play_source }}</span>
           </template>
           <template #cell-modal_enabled="{ row }">
             <AdminStatusBadge :status="row.modal_enabled" :label="phrase(row.modal_enabled ? 'Modal' : 'Hidden')" />
@@ -195,6 +196,18 @@
                 </div>
               </div>
               <div class="col-12">
+                <div v-if="form.id" class="border rounded p-3 mb-3">
+                  <label for="play-source" class="form-label">{{ phrase('Mobile app byline or publisher') }}</label>
+                  <input id="play-source" v-model.trim="form.play_source" class="form-control" maxlength="120" :class="invalidClass('play_source')">
+                  <div class="invalid-feedback">{{ fieldError('play_source') }}</div>
+                  <div class="form-text">{{ phrase('Approval resets after edits or uploads. Save the image before reviewing.') }}</div>
+                  <div class="form-text">{{ phrase('Review every photo and the text for sales, payment links, QR codes, abuse and personal data.') }}</div>
+                  <a v-if="form.image_full_url" :href="form.image_full_url" target="_blank" rel="noopener noreferrer">{{ phrase('Review photos') }}</a>
+                  <label class="form-check mt-2">
+                    <input v-model="form.approve_play" class="form-check-input" type="checkbox" :disabled="Boolean(selectedImage) || !form.play_source">
+                    {{ phrase('I reviewed all languages, links and the full image for Android and iOS.') }}
+                  </label>
+                </div>
                 <div class="np-ann-behavior">
                   <div>
                     <span class="text-muted fs-12 d-block">{{ phrase('Modal pick') }}</span>
@@ -314,6 +327,9 @@ function defaultForm() {
     display_start_at: '',
     display_end_at: '',
     sort_order: 0,
+    play_source: '',
+    approve_play: false,
+    image_full_asset_id: null,
     metadata: null,
     number_source: '',
     number_source_name: '',
@@ -514,6 +530,9 @@ const buildPayload = () => ({
   summary_i18n: normalizedLocalized(form.summary_i18n),
   body: firstLocalizedValue(form.body_i18n, form.body) || null,
   body_i18n: normalizedLocalized(form.body_i18n),
+  approve_play: Boolean(form.id && form.play_source && form.approve_play && !selectedImage.value),
+  play_source: form.play_source || null,
+  reviewed_asset: form.image_full_asset_id || null,
   status: form.status || 'draft',
   modal_enabled: Boolean(form.modal_enabled),
   important: Boolean(form.important),

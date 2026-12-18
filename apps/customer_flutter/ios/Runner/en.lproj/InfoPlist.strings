@@ -1,1 +1,2 @@
 "NSFaceIDUsageDescription" = "Use Face ID to confirm your identity instead of a 6-digit PIN for protected actions.";
+"NSPhotoLibraryUsageDescription" = "Choose photos to illustrate your community posts. Approved photos are visible to everyone.";

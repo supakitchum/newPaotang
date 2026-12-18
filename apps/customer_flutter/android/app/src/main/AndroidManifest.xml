@@ -12,6 +12,12 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false">
+        <!-- Android can deliver notification payloads without starting Dart. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="${customerPushEnabled}" />
+        <receiver android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver" android:enabled="${customerPushEnabled}" />
+        <receiver android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingReceiver" android:enabled="${customerPushEnabled}" />
+        <service android:name="com.google.firebase.messaging.FirebaseMessagingService" android:enabled="${customerPushEnabled}" />
+        <service android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService" android:enabled="${customerPushEnabled}" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="customer_updates" />
