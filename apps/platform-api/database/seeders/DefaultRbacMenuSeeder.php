@@ -77,6 +77,7 @@ class DefaultRbacMenuSeeder extends Seeder
         $this->grantRewardRiskToRestrictedOwnerRoles($now);
         $this->grantTenantMaintenanceToPartnerOwners($now);
         $this->grantTenantAnnouncementsToPartnerOwners($now);
+        $this->grantCommunityToOwners($now);
         $this->grantTenantActivitiesToPartnerOwners($now);
         $this->grantTenantLineNotificationsToPartnerOwners($now);
         $this->grantTenantCustomerNotificationsToPartnerOwners($now);
@@ -226,6 +227,7 @@ class DefaultRbacMenuSeeder extends Seeder
                 'seo.view' => 'View SEO settings',
                 'seo.update' => 'Update SEO settings',
                 'seo.redirect.manage' => 'Manage tenant redirects',
+                'community.moderate' => 'Moderate community posts and reports',
                 'announcement.view' => 'View tenant announcements',
                 'announcement.manage' => 'Manage tenant announcements',
                 'line_notification.view' => 'View tenant LINE notification settings',
@@ -328,6 +330,7 @@ class DefaultRbacMenuSeeder extends Seeder
                 'affiliate_links' => 'affiliate_link.view',
                 'affiliate_attributions' => 'affiliate_attribution.view',
                 'commission_rules' => 'commission_rule.view',
+                'community' => 'community.moderate',
                 'announcements' => 'announcement.view',
                 'customer_notifications' => 'customer_notification.view',
                 'customer_support' => 'support_ticket.view_assigned',
@@ -464,6 +467,7 @@ class DefaultRbacMenuSeeder extends Seeder
             'tenant:agents',
             'tenant:agent_quotas' => '/admin/tenant/growth/agents',
             'tenant:payment_settings' => '/admin/tenant/payment-settings',
+            'tenant:community' => '/admin/tenant/community',
             'tenant:announcements' => '/admin/tenant/announcements',
             'tenant:customer_notifications' => '/admin/tenant/customer-notifications',
             'tenant:customer_support' => '/admin/tenant/support',
@@ -643,6 +647,7 @@ class DefaultRbacMenuSeeder extends Seeder
             'tenant:support_access_logs' => 'Review Queue',
             'tenant:agents',
             'tenant:agent_quotas',
+            'tenant:community',
             'tenant:announcements',
             'tenant:activities',
             'tenant:affiliate',
@@ -1579,6 +1584,53 @@ class DefaultRbacMenuSeeder extends Seeder
         }
 
         $this->bumpPermissionCacheVersions($roleIds, $now);
+    }
+
+    // Used by the community migration without running unrelated RBAC reconciliation.
+    public function installCommunity(): void
+    {
+        $now = now();
+        $defaults = ['status' => 'active', 'created_at' => $now, 'updated_at' => $now];
+        $permission = collect($this->permissions())->where('scope_type', 'tenant')->firstWhere('code', 'community.moderate');
+        $menu = collect($this->menus())->where('scope_type', 'tenant')->firstWhere('code', 'community');
+
+        DB::table('permissions')->insertOrIgnore($permission + $defaults + [
+            'id' => $this->stableId('per', 'tenant', $permission['code']),
+        ]);
+        DB::table('admin_menus')->insertOrIgnore($menu + $defaults + [
+            'id' => $this->stableId('men', 'tenant', $menu['code']),
+            'label' => $this->labelFor('tenant', $menu['code']),
+            'category' => $this->categoryFor('tenant', $menu['code']),
+            'icon' => $this->iconFor('tenant', $menu['code']),
+        ]);
+
+        $this->grantCommunityToOwners($now);
+    }
+
+    private function grantCommunityToOwners(mixed $now): void
+    {
+        $tenant = ['scope_type' => 'tenant', 'status' => 'active'];
+        $permissionId = DB::table('permissions')->where($tenant)->where('code', 'community.moderate')->value('id');
+        $menuId = DB::table('admin_menus')->where($tenant)->where('code', 'community')
+            ->where('required_permission_code', 'community.moderate')->value('id');
+        if (! $permissionId || ! $menuId) {
+            return;
+        }
+
+        $roleIds = DB::table('roles')->where($tenant)->whereNotNull('tenant_id')
+            ->whereIn('code', ['owner_partner', 'owner'])->pluck('id');
+        $changed = [];
+        foreach ($roleIds as $roleId) {
+            $row = ['role_id' => $roleId, 'created_at' => $now, 'updated_at' => $now];
+            $added = DB::table('role_permissions')->insertOrIgnore($row + ['permission_id' => $permissionId]);
+            $added += DB::table('role_menus')->insertOrIgnore($row + ['menu_id' => $menuId]);
+            if ($added > 0) {
+                $changed[] = $roleId;
+            }
+        }
+        if ($changed !== []) {
+            $this->bumpPermissionCacheVersions($changed, $now);
+        }
     }
 
     private function grantTenantAnnouncementsToPartnerOwners(mixed $now): void

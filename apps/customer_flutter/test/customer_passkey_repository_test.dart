@@ -3,9 +3,62 @@ import 'package:customer_flutter/core/auth/customer_passkey_repository.dart';
 import 'package:customer_flutter/core/config/app_config.dart';
 import 'package:customer_flutter/core/network/api_client.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:passkeys/authenticator.dart';
+import 'package:passkeys/availability.dart';
+import 'package:passkeys/types.dart';
+
+class _AvailablePasskeys extends Fake implements PasskeyAuthenticator {
+  @override
+  GetAvailability getAvailability() => _IosAvailability();
+}
+
+class _IosAvailability extends Fake implements GetAvailability {
+  @override
+  Future<AvailabilityTypeIOS> iOS() async => AvailabilityTypeIOS(
+    hasPasskeySupport: true,
+    isNative: true,
+    hasBiometrics: true,
+  );
+}
 
 void main() {
+  test('iOS 16 and later keep device passkey availability', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final version in ['16.0', '26.5']) {
+      final auth = PluginCustomerPasskeyAuthenticator(
+        authenticator: _AvailablePasskeys(),
+        iosVersion: () async => version,
+      );
+      expect(await auth.isAvailable(), isTrue);
+    }
+  });
+
+  test(
+    'iOS 15 and unavailable OS metadata never call the passkey plugin',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final version in ['15.8.4', 'unknown', '']) {
+        final auth = PluginCustomerPasskeyAuthenticator(
+          authenticator: _AvailablePasskeys(),
+          iosVersion: () async => version,
+        );
+        expect(await auth.isAvailable(), isFalse);
+        await expectLater(
+          auth.register({}),
+          throwsA(isA<PasskeyUnsupportedException>()),
+        );
+        await expectLater(
+          auth.authenticate({}),
+          throwsA(isA<PasskeyUnsupportedException>()),
+        );
+      }
+    },
+  );
+
   test('challenge rejects an RP ID outside the active tenant host', () {
     expect(
       () => CustomerPasskeyChallenge.fromJson(

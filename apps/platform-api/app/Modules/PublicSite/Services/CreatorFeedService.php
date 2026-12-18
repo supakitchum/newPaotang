@@ -18,7 +18,7 @@ class CreatorFeedService
     public function page(string $tenant, ?string $viewer, string $filter, int $limit, ?string $cursor): array
     {
         $creators = $this->announcements->activeCreators($tenant);
-        $members = $this->posts->visible($tenant);
+        $members = $this->posts->visible($tenant, $viewer);
         $following = DB::table('creator_follows')->where('tenant_id', $tenant)->where('customer_id', $viewer);
         if ($filter === 'following') {
             $creators->whereIn('metadata_json->number_mentions->source_name', (clone $following)->select('source_name'));

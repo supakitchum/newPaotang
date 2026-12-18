@@ -87,6 +87,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SetApiLocale::class);
         $middleware->append(PreventPrivateApiCaching::class);
 
+        $middleware->api(prepend: [\App\Shared\Http\SiamblendPlay::class]);
         $middleware->alias([
             'admin.auth' => AuthenticateAdmin::class,
             'customer.auth' => AuthenticateCustomer::class,

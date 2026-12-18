@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/app_locale.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/utils/formatters.dart';
@@ -63,7 +64,12 @@ class _NewsDetailBody extends StatelessWidget {
       child: _NewsDetailContent(
         title: title,
         summary: item.summary,
-        displayWindow: displayWindow,
+        displayWindow: SiamblendPlay.active
+            ? [
+                item.playSource,
+                displayWindow,
+              ].where((s) => s.isNotEmpty).join(' · ')
+            : displayWindow,
         paragraphs: paragraphs,
         mutedColor: mutedColor,
         imageUrl: imageUrl,
@@ -241,13 +247,15 @@ class _NewsDetailMeta extends StatelessWidget {
             children: [
               Icon(Icons.schedule_rounded, size: 15, color: mutedColor),
               const SizedBox(width: 5),
-              Text(
-                displayWindow,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: mutedColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  height: 1.4,
+              Flexible(
+                child: Text(
+                  displayWindow,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: mutedColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    height: 1.4,
+                  ),
                 ),
               ),
             ],

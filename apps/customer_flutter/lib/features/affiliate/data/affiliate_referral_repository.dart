@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/navigation/web_runtime.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/tenant/customer_tenant_host.dart';
@@ -177,6 +178,7 @@ class AffiliateReferralService {
     String location, {
     bool waitForTracking = true,
   }) async {
+    if (SiamblendPlay.active) return null;
     final refCode = extractAffiliateRefCode(location);
     if (refCode == null) return null;
 
@@ -210,6 +212,7 @@ class AffiliateReferralService {
   }
 
   Future<void> applyStored({bool registered = false}) async {
+    if (SiamblendPlay.active) return;
     final scope = _hostScope();
     final refCode = await _store.read(scope);
     if (refCode == null) {

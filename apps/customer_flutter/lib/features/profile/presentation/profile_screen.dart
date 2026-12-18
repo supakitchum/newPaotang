@@ -190,11 +190,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (routeEnabled('/news'))
         _ProfileMenuItem(title: l10n.profileNewsAll, path: '/news'),
       _ProfileMenuItem(title: l10n.profileTerms, path: '/terms'),
-      _ProfileMenuItem(
-        title: l10n.customerRouteTitle('lottery_knowledge'),
-        path: '/lottery-knowledge',
-      ),
-      _ProfileMenuItem(title: l10n.support('home.title'), path: '/support'),
+      if (routeEnabled('/lottery-knowledge'))
+        _ProfileMenuItem(
+          title: l10n.customerRouteTitle('lottery_knowledge'),
+          path: '/lottery-knowledge',
+        ),
+      if (routeEnabled('/support'))
+        _ProfileMenuItem(title: l10n.support('home.title'), path: '/support'),
     ];
     final serviceItems = [
       if (routeEnabled('/profile/social-accounts'))

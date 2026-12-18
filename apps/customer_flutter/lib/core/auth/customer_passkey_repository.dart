@@ -1,3 +1,4 @@
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:passkeys/authenticator.dart';
@@ -53,14 +54,34 @@ abstract interface class CustomerPasskeyAuthenticator {
 
 class PluginCustomerPasskeyAuthenticator
     implements CustomerPasskeyAuthenticator {
-  PluginCustomerPasskeyAuthenticator({PasskeyAuthenticator? authenticator})
-    : _authenticator = authenticator ?? PasskeyAuthenticator();
+  PluginCustomerPasskeyAuthenticator({
+    PasskeyAuthenticator? authenticator,
+    Future<String> Function()? iosVersion,
+  }) : _authenticator = authenticator ?? PasskeyAuthenticator(),
+       _iosVersion = iosVersion ?? _readIosVersion;
 
   final PasskeyAuthenticator _authenticator;
+  final Future<String> Function() _iosVersion;
+
+  static Future<String> _readIosVersion() async =>
+      (await DeviceInfoPlugin().iosInfo).systemVersion;
+
+  // The native registrar deliberately skips this plugin on iOS 15.
+  Future<void> _requireSupportedOS() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      final major = int.tryParse((await _iosVersion()).split('.').first);
+      if (major != null && major >= 16) return;
+    } catch (_) {
+      // Unknown OS versions must not invoke a missing platform channel.
+    }
+    throw PasskeyUnsupportedException();
+  }
 
   @override
   Future<bool> isAvailable() async {
     try {
+      await _requireSupportedOS();
       if (kIsWeb) {
         return (await _authenticator.getAvailability().web()).hasPasskeySupport;
       }
@@ -81,6 +102,7 @@ class PluginCustomerPasskeyAuthenticator
   Future<Map<String, dynamic>> authenticate(
     Map<String, dynamic> options,
   ) async {
+    await _requireSupportedOS();
     final request = AuthenticateRequestType.fromJson(
       options,
       mediation: MediationType.Optional,
@@ -92,6 +114,7 @@ class PluginCustomerPasskeyAuthenticator
 
   @override
   Future<Map<String, dynamic>> register(Map<String, dynamic> options) async {
+    await _requireSupportedOS();
     final request = RegisterRequestType.fromJson(options);
     final credential = await _authenticator.register(request);
     return credential.toJson();

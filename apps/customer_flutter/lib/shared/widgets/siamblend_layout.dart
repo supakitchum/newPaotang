@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/siamblend_play.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/i18n/customer_localizations.dart';
 import '../../core/navigation/web_runtime.dart';
@@ -10,6 +11,7 @@ import '../../core/tenant/mobile_bootstrap_controller.dart';
 import '../../core/utils/formatters.dart';
 
 final siamblendProvider = Provider<bool>((ref) {
+  if (SiamblendPlay.active) return true;
   final config = ref.watch(appConfigProvider);
   final bootstrap = ref.watch(mobileBootstrapProvider).valueOrNull;
   final host = resolveCustomerTenantHost(

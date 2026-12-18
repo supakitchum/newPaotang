@@ -1,0 +1,7 @@
+// Select at build time by signed identifier, never by account or a runtime flag.
+STORE_SUFFIX_com_siamblend = -Siamblend
+STORE_SUFFIX_com_siamblend_capture = -Siamblend
+RUNNER_STORE_SUFFIX = $(STORE_SUFFIX_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
+STORE_EXCLUSIONS_com_siamblend = NotificationService.appex
+STORE_EXCLUSIONS_com_siamblend_capture = NotificationService.appex
+EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(STORE_EXCLUSIONS_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))

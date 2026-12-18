@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 class CreatorFeedController extends Controller
@@ -45,11 +46,88 @@ class CreatorFeedController extends Controller
         ))->header('Cache-Control', 'private, no-store');
     }
 
+    private const RULES = '2026-12-18';
+
+    private function membership(CustomerSessionContext $session): array
+    {
+        return ['tenant_id' => $session->tenantId(), 'customer_id' => $session->customerId()];
+    }
+
+    public function rules(Request $request): JsonResponse
+    {
+        $session = $this->member($request);
+        if ($session instanceof JsonResponse) {
+            return $session;
+        }
+        $row = DB::table('creator_members')->where($this->membership($session))->first();
+
+        return response()->json([
+            'version' => self::RULES, 'accepted' => $row?->rules_version === self::RULES && $row->accepted_at !== null,
+            'suspended' => $row?->suspended_at !== null,
+        ]);
+    }
+
+    public function accept(Request $request): JsonResponse
+    {
+        $session = $this->member($request);
+        if ($session instanceof JsonResponse) {
+            return $session;
+        }
+        $request->validate(['version' => ['required', 'in:'.self::RULES], 'accepted' => ['required', 'accepted']]);
+        $owner = $this->membership($session);
+        DB::table('creator_members')->upsert([$owner + [
+            'rules_version' => self::RULES, 'accepted_at' => now(),
+        ]], array_keys($owner), ['rules_version', 'accepted_at']);
+
+        return response()->json(['version' => self::RULES, 'accepted' => true]);
+    }
+
+    public function report(Request $request, string $post): JsonResponse
+    {
+        return $this->safetyAction($request, $post, false);
+    }
+
+    public function block(Request $request, string $post): JsonResponse
+    {
+        return $this->safetyAction($request, $post, true);
+    }
+
+    private function safetyAction(Request $request, string $post, bool $block): JsonResponse
+    {
+        $session = $this->member($request);
+        if ($session instanceof JsonResponse) {
+            return $session;
+        }
+        // Resolve the author on the server. Never trust a client-supplied account ID.
+        $author = $this->posts->visible($session->tenantId())->where('id', $post)->value('customer_id');
+        if (! $author || $author === $session->customerId()) {
+            return ApiErrorResponse::notFound($request);
+        }
+        $owner = $this->membership($session);
+        if ($block) {
+            DB::table('creator_blocks')->insertOrIgnore($owner + ['blocked_id' => $author]);
+        } else {
+            $input = $request->validate([
+                'target' => ['required', 'in:post,user'], 'reason' => ['required', 'string', 'max:500'],
+            ]);
+            DB::table('creator_reports')->insertOrIgnore($owner + $input + ['author_id' => $author, 'post_id' => $post]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $session = $this->member($request);
         if ($session instanceof JsonResponse) {
             return $session;
+        }
+        $membership = DB::table('creator_members')->where($this->membership($session))->first();
+        if ($membership?->suspended_at !== null) {
+            return ApiErrorResponse::make($request, 403, 'community_suspended', 'Posting is suspended.');
+        }
+        if ($membership?->rules_version !== self::RULES || ! $membership->accepted_at) {
+            return ApiErrorResponse::make($request, 403, 'rules_required', 'Accept the current community rules first.');
         }
         $input = $request->validate([
             'body' => ['nullable', 'string', 'max:1500', 'required_without:images'],
@@ -73,7 +151,7 @@ class CreatorFeedController extends Controller
         $bytes = $this->posts->photo($tenant, $post, $index);
 
         return $bytes ? response($bytes, 200, [
-            'Content-Type' => 'image/webp', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-cache',
+            'Content-Type' => 'image/webp', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
         ]) : ApiErrorResponse::notFound($request);
     }
 

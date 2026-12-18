@@ -184,12 +184,14 @@ class _PostCard extends StatelessWidget {
     required this.onFollow,
     required this.following,
     required this.onDelete,
+    required this.onSafety,
     super.key,
   });
   final CreatorPost post;
   final VoidCallback? onFollow;
   final bool following;
   final VoidCallback onDelete;
+  final ValueChanged<String> onSafety;
 
   @override
   Widget build(BuildContext context) {
@@ -256,6 +258,25 @@ class _PostCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (!post.official && !post.mine)
+                PopupMenuButton<String>(
+                  tooltip: l10n.communityOptions,
+                  onSelected: onSafety,
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'post',
+                      child: Text(l10n.communityReportPost),
+                    ),
+                    PopupMenuItem(
+                      value: 'user',
+                      child: Text(l10n.communityReportUser),
+                    ),
+                    PopupMenuItem(
+                      value: 'block',
+                      child: Text(l10n.communityBlock),
+                    ),
+                  ],
+                ),
               if (post.mine)
                 IconButton(
                   onPressed: onDelete,
@@ -268,6 +289,7 @@ class _PostCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (post.pending) Text(l10n.communityPendingLabel),
           if (post.body.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
@@ -338,7 +360,12 @@ class _Gallery extends StatelessWidget {
       return Image.network(
         url,
         fit: fit,
-        headers: host.isEmpty ? null : {'X-Tenant-Host': host},
+        headers: {
+          if (host.isNotEmpty) 'X-Tenant-Host': host,
+          if (SiamblendPlay.active &&
+              Uri.parse(url).path.startsWith('/api/v1/public/creator-posts/'))
+            SiamblendPlay.header: SiamblendPlay.channel,
+        },
         errorBuilder: (_, __, ___) => const Center(
           child: Icon(Icons.broken_image_outlined, color: siamblendMuted),
         ),

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'customer_routes.dart';
 import 'router.dart';
 import '../core/auth/auth_controller.dart';
+import '../core/config/siamblend_play.dart';
 import '../core/auth/native_google_auth_service.dart';
 import '../core/auth/customer_session_replacement_monitor.dart';
 import '../core/config/app_config.dart';
@@ -100,9 +101,10 @@ class _CustomerAppState extends ConsumerState<CustomerApp>
     final platformKey = ref.watch(customerPlatformKeyProvider);
     final config = ref.watch(appConfigProvider);
     final bootstrap = ref.watch(mobileBootstrapProvider);
-    final translationBundle =
-        ref.watch(customerTranslationBundleProvider).valueOrNull ??
-        const CustomerTranslationBundle();
+    final translationBundle = SiamblendPlay.active
+        ? const CustomerTranslationBundle()
+        : ref.watch(customerTranslationBundleProvider).valueOrNull ??
+              const CustomerTranslationBundle();
     final runtimeTranslations = translationBundle.messages;
     final runtimeLocaleOptions = ref.watch(
       customerSupportedLocaleOptionsProvider,
@@ -180,43 +182,58 @@ class _CustomerAppState extends ConsumerState<CustomerApp>
               child: CustomerDeepLinkListener(
                 router: router,
                 child: AppSplashHost(
-                  child: CustomerRealtimeMonitor(
-                    child: CustomerPushLifecycleMonitor(
-                      router: router,
-                      child: CustomerNotificationRealtimeMonitor(
-                        child: ResultRealtimeMonitor(
-                          child: LotteryStockRealtimeMonitor(
-                            child: CustomerRevenueRealtimeMonitor(
-                              child: CustomerTopupRealtimeMonitor(
-                                child: CustomerClaimRealtimeMonitor(
-                                  child: PublicVisitMonitor(
-                                    router: router,
-                                    child: AffiliateReferralMonitor(
-                                      router: router,
-                                      child: AppAlertHost(
-                                        child: CustomerSessionReplacementMonitor(
-                                          child: AnnouncementModalHost(
+                  child: SiamblendPlay.active
+                      ? AppAlertHost(
+                          child: CustomerSessionReplacementMonitor(
+                            child: _CustomerRuntimeSecurityLayer(
+                              router: router,
+                              bootstrap: bootstrap,
+                              platformKey: platformKey,
+                              screenSecurityEnabled: screenSecurityEnabled,
+                              webPrivacyEnabled: webPrivacyEnabled,
+                              child: appChild,
+                            ),
+                          ),
+                        )
+                      : CustomerRealtimeMonitor(
+                          child: CustomerPushLifecycleMonitor(
+                            router: router,
+                            child: CustomerNotificationRealtimeMonitor(
+                              child: ResultRealtimeMonitor(
+                                child: LotteryStockRealtimeMonitor(
+                                  child: CustomerRevenueRealtimeMonitor(
+                                    child: CustomerTopupRealtimeMonitor(
+                                      child: CustomerClaimRealtimeMonitor(
+                                        child: PublicVisitMonitor(
+                                          router: router,
+                                          child: AffiliateReferralMonitor(
                                             router: router,
-                                            child: SaleClosureGuard(
-                                              router: router,
-                                              salesEnabled:
-                                                  bootstrap.hasValue &&
-                                                  !bootstrap.hasError &&
-                                                  mobileCustomerRouteAllowed(
-                                                    bootstrap.valueOrNull,
-                                                    '/buy',
-                                                  ),
-                                              child:
-                                                  _CustomerRuntimeSecurityLayer(
+                                            child: AppAlertHost(
+                                              child: CustomerSessionReplacementMonitor(
+                                                child: AnnouncementModalHost(
+                                                  router: router,
+                                                  child: SaleClosureGuard(
                                                     router: router,
-                                                    bootstrap: bootstrap,
-                                                    platformKey: platformKey,
-                                                    screenSecurityEnabled:
-                                                        screenSecurityEnabled,
-                                                    webPrivacyEnabled:
-                                                        webPrivacyEnabled,
-                                                    child: appChild,
+                                                    salesEnabled:
+                                                        bootstrap.hasValue &&
+                                                        !bootstrap.hasError &&
+                                                        mobileCustomerRouteAllowed(
+                                                          bootstrap.valueOrNull,
+                                                          '/buy',
+                                                        ),
+                                                    child: _CustomerRuntimeSecurityLayer(
+                                                      router: router,
+                                                      bootstrap: bootstrap,
+                                                      platformKey: platformKey,
+                                                      screenSecurityEnabled:
+                                                          screenSecurityEnabled,
+                                                      webPrivacyEnabled:
+                                                          webPrivacyEnabled,
+                                                      child: appChild,
+                                                    ),
                                                   ),
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -228,9 +245,6 @@ class _CustomerAppState extends ConsumerState<CustomerApp>
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
             );

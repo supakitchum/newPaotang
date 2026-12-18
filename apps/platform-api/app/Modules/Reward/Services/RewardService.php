@@ -3295,6 +3295,13 @@ class RewardService
             'draw_at' => $game?->draw_at,
             'reward_version' => (int) $result->version,
             'status' => (string) $result->status,
+            ...(\App\Shared\Http\SiamblendPlay::active() ? [
+                'publisher' => match ($summary['source']['name'] ?? null) {
+                    'sanook' => 'Sanook',
+                    'thairath' => 'Thairath',
+                    default => 'Siamblend',
+                },
+            ] : []),
             'prizes' => $summary['prizes'] ?? array_map(fn (object $prize): array => $this->prizeResource($prize), RewardPrize::query()->where('reward_result_id', $result->id)->orderBy('sort_order')->get()->all()),
         ];
     }

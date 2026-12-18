@@ -1,3 +1,5 @@
+import '../config/siamblend_play.dart';
+
 const _guestOnlyRedirectPaths = {
   '/login',
   '/login/otp',
@@ -28,6 +30,7 @@ String safeCustomerRedirect(String? value) {
     return '/';
   }
 
+  if (SiamblendPlay.active && !SiamblendPlay.routeAllowed(redirect)) return '/';
   if (_blockedRedirectPaths.contains(uri.path) ||
       uri.path.startsWith('/social/')) {
     return '/';

@@ -60,6 +60,13 @@ class ResultDetailScreen extends ConsumerWidget {
               padding: EdgeInsets.zero,
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
+                ResultSourceNotice(
+                  draws: [
+                    if (result.valueOrNull?.selectedResult case final draw?)
+                      draw,
+                    ...?result.valueOrNull?.history,
+                  ],
+                ),
                 _ResultFullSheet(
                   result: result,
                   showDrawDate: !legacyDatedHeader,

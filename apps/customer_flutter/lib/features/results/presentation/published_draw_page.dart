@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../shared/utils/customer_operational_error.dart';
 import '../../../shared/widgets/customer_loading_indicator.dart';
 import '../../../shared/widgets/siamblend_shortcut_page.dart';
+import 'result_widgets.dart';
 import '../data/result_models.dart';
 import '../data/result_repository.dart';
 
@@ -43,7 +44,13 @@ class PublishedDrawPage extends ConsumerWidget {
       child: draws.when(
         data: (items) => items.isEmpty
             ? PublishedDrawCard(child: Text(l10n.resultNoHistory))
-            : builder(context, items),
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  builder(context, items),
+                  ResultSourceNotice(draws: items),
+                ],
+              ),
         loading: () => Center(
           child: CustomerLoadingMark(semanticLabel: l10n.resultLoading),
         ),

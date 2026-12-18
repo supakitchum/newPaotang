@@ -22,6 +22,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
 void main() {
+  testWidgets('rules must be confirmed before composing or picking photos', (
+    tester,
+  ) async {
+    final api = await _pump(tester, member: true, accepted: false);
+    expect(find.byKey(const ValueKey('creator-body')), findsNothing);
+    await tester.tap(find.text('อ่านและยอมรับกติกา'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('QR'), findsOneWidget);
+    await tester.tap(find.text('ยอมรับกติกา'));
+    await tester.pumpAndSettle();
+    expect(api.accepted, isTrue);
+    expect(find.byKey(const ValueKey('creator-body')), findsOneWidget);
+  });
+  testWidgets('report both targets and reload the feed after blocking', (
+    tester,
+  ) async {
+    final api = await _pump(tester, member: true);
+    for (final label in ['รายงานโพสต์', 'รายงานผู้ใช้', 'บล็อกผู้ใช้']) {
+      final menu = find.byTooltip('จัดการโพสต์').first;
+      await tester.ensureVisible(menu);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      if (label != 'บล็อกผู้ใช้') {
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          ),
+          'spam',
+        );
+        await tester.pump();
+      }
+      await tester.tap(find.widgetWithText(FilledButton, label));
+      await tester.pumpAndSettle();
+      expect(
+        api.followed,
+        endsWith(label == 'บล็อกผู้ใช้' ? '/block' : '/reports'),
+      );
+    }
+    expect(
+      api.paths.where((p) => p == '/customer/creator-posts').length,
+      greaterThan(1),
+    );
+  });
+
   testWidgets(
     'guest sees both picks immediately, and member pages load only near the end',
     (tester) async {
@@ -138,6 +185,7 @@ Future<_Api> _pump(
   WidgetTester tester, {
   bool member = false,
   bool english = false,
+  bool accepted = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = english
@@ -145,7 +193,7 @@ Future<_Api> _pump(
       : const Size(393, 960);
   addTearDown(tester.view.reset);
   final store = AuthTokenStore();
-  final api = _Api(store);
+  final api = _Api(store)..accepted = accepted;
   final auth = AuthController(
     authRepository: AuthRepository(api: api, tokenStore: store),
     tokenStore: store,
@@ -227,6 +275,7 @@ class _Api extends ApiClient {
   bool fail = false;
   FormData? upload;
   String? deleted;
+  bool accepted = true;
   String? followed;
 
   @override
@@ -235,6 +284,12 @@ class _Api extends ApiClient {
     Map<String, dynamic>? query,
     bool auth = true,
   }) async {
+    if (path == '/customer/creator-rules') {
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        data: {'version': '2026-12-18', 'accepted': accepted} as T,
+      );
+    }
     authenticated = auth;
     queries.add(query!);
     paths.add(path);
@@ -312,6 +367,7 @@ class _Api extends ApiClient {
     Object? data,
     bool auth = true,
   }) async {
+    if (path == '/customer/creator-rules') accepted = true;
     followed = path;
     return Response<T>(requestOptions: RequestOptions(path: path));
   }

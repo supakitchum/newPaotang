@@ -762,6 +762,7 @@ const tenantPermissionOptions = permissionOptions({
   'seo.view': 'View SEO settings',
   'seo.update': 'Update SEO settings',
   'seo.redirect.manage': 'Manage tenant redirects',
+  'community.moderate': 'Moderate community posts and reports',
   'announcement.view': 'View tenant announcements',
   'announcement.manage': 'Manage tenant announcements',
   'social_login.view': 'View tenant social login provider settings',

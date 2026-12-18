@@ -60,6 +60,7 @@ const scopedRouteOverrides: Record<string, string> = {
   'central:system_settings': '/admin/central/system-settings',
   'tenant:price_rules': '/admin/tenant/price-rules',
   'tenant:customers': '/admin/tenant/customers',
+  'tenant:community': '/admin/tenant/community',
   'tenant:announcements': '/admin/tenant/announcements',
   'tenant:customer_notifications': '/admin/tenant/customer-notifications',
   'tenant:customer_support': '/admin/tenant/support',

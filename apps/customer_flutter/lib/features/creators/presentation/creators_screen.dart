@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/i18n/app_locale.dart';
@@ -165,8 +166,74 @@ class _FeedState extends ConsumerState<_Feed> {
     }
   }
 
+  Future<void> _safety(CreatorPost post, String action) async {
+    if (!widget.member) return _login(context);
+    final l10n = context.l10n;
+    final block = action == 'block';
+    final title = block
+        ? l10n.communityBlock
+        : action == 'user'
+        ? l10n.communityReportUser
+        : l10n.communityReportPost;
+    var reason = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: block
+              ? Text(l10n.communityBlockConfirm)
+              : TextField(
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 500,
+                  decoration: InputDecoration(hintText: l10n.communityReason),
+                  onChanged: (value) => update(() => reason = value.trim()),
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: block || reason.isNotEmpty
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              child: Text(title),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final repo = ref.read(creatorRepositoryProvider);
+    try {
+      if (block) {
+        await repo.block(post.id);
+        if (!mounted) return;
+        await _load(reset: true);
+      } else {
+        await repo.report(post.id, action, reason);
+      }
+      if (mounted) {
+        _notify(
+          context,
+          block ? l10n.communityBlocked : l10n.communityReported,
+        );
+      }
+    } catch (_) {
+      if (mounted) _notify(context, l10n.creatorsFailed);
+    }
+  }
+
   void _published(CreatorPost post) {
-    _notify(context, context.l10n.creatorsPosted);
+    _notify(
+      context,
+      post.pending
+          ? context.l10n.communityPending
+          : context.l10n.creatorsPosted,
+    );
     if (_filter == CreatorFilter.following ||
         _filter == CreatorFilter.creators ||
         _loading ||
@@ -298,6 +365,7 @@ class _FeedState extends ConsumerState<_Feed> {
                   ? null
                   : () => _follow(post),
               onDelete: () => _delete(post),
+              onSafety: (action) => _safety(post, action),
             );
           }
           return Padding(

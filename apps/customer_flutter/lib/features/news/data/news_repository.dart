@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/asset_url.dart';
 import '../../../core/utils/api_payload.dart';
@@ -64,7 +65,18 @@ class NewsRepository {
         if (numberSource != null) 'number_source': numberSource.name,
       },
     );
-    return NewsPage.fromJson(response.data, resolveAssetUrl: _resolveAssetUrl);
+    final page = NewsPage.fromJson(
+      response.data,
+      resolveAssetUrl: _resolveAssetUrl,
+    );
+    if (!SiamblendPlay.active) return page;
+    return NewsPage(
+      items: page.items
+          .where((item) => item.playSource.trim().isNotEmpty)
+          .toList(),
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    );
   }
 
   Future<List<NewsItem>> listAll({
@@ -94,13 +106,18 @@ class NewsRepository {
       '/public/news/$encodedSlug',
       auth: false,
     );
-    return NewsItem.fromJson(
+    final item = NewsItem.fromJson(
       unwrapPayload(response.data),
       resolveAssetUrl: _resolveAssetUrl,
     );
+    if (SiamblendPlay.active && item.playSource.trim().isEmpty) {
+      throw const FormatException();
+    }
+    return item;
   }
 
   Future<NewsItem?> modal() async {
+    if (SiamblendPlay.active) return null;
     final response = await _api.get<Map<String, dynamic>>(
       '/public/news/modal',
       auth: false,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../features/lottery/presentation/lottery_navigation.dart';
 import '../../../core/i18n/app_locale.dart';
@@ -74,7 +75,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final bootstrap = settings.valueOrNull;
     final showSiamblendHome = ref.watch(siamblendProvider);
     final showSales = mobileCustomerRouteAllowed(bootstrap, '/buy');
-    final activities = ref.watch(activityListProvider);
+    final activities = SiamblendPlay.active
+        ? const AsyncData<List<ActivityItem>>([])
+        : ref.watch(activityListProvider);
     final news = ref.watch(newsListProvider);
     final result = ref.watch(currentResultProvider);
     final broadcast =
@@ -839,9 +842,9 @@ class _HomeNavbarContent extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 14),
-        const _HomeSupportButton(),
+        if (!SiamblendPlay.active) const _HomeSupportButton(),
         const SizedBox(width: 2),
-        const _HomeNotificationButton(),
+        if (!SiamblendPlay.active) const _HomeNotificationButton(),
         if (showWallet) ...[
           const SizedBox(width: 2),
           _HomeWalletBalanceButton(

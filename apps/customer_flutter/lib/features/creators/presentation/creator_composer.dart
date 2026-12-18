@@ -17,6 +17,53 @@ class _ComposerState extends ConsumerState<_Composer>
   final _photos = <Uint8List>[];
   bool _busy = false;
   bool _hasText = false;
+  bool _accepted = false;
+  bool _suspended = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.member) _readRules();
+  }
+
+  Future<void> _readRules({bool prompt = false}) async {
+    setState(() => _busy = true);
+    final repo = ref.read(creatorRepositoryProvider);
+    try {
+      final state = await repo.rules();
+      if (!mounted) return;
+      final l10n = context.l10n;
+      _suspended = state.suspended;
+      _accepted = state.accepted;
+      if (!_accepted && !_suspended && prompt) {
+        final agreed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: Text(l10n.communityRules),
+            content: Text(l10n.communityPolicy),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.commonCancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l10n.communityAgree),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || agreed != true) return;
+        await repo.agree();
+        _accepted = true;
+      }
+    } catch (_) {
+      if (mounted) _notify(context, context.l10n.creatorsFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -64,7 +111,7 @@ class _ComposerState extends ConsumerState<_Composer>
     } on FormatException {
       if (mounted) _notify(context, l10n.creatorsPhotoError);
     } catch (_) {
-      if (mounted) _notify(context, l10n.creatorsFailed);
+      if (mounted) _notify(context, context.l10n.creatorsFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -151,6 +198,14 @@ class _ComposerState extends ConsumerState<_Composer>
               onPressed: () => _login(context),
               icon: const Icon(Icons.login_rounded, size: 18),
               label: Text(l10n.creatorsSignIn, textAlign: TextAlign.center),
+            )
+          else if (_suspended)
+            Text(l10n.communityUnavailable)
+          else if (!_accepted)
+            FilledButton.icon(
+              onPressed: _busy ? null : () => _readRules(prompt: true),
+              icon: const Icon(Icons.policy_outlined),
+              label: Text(l10n.communityAccept),
             )
           else ...[
             TextField(

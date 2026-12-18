@@ -29,6 +29,7 @@ class TenantAnnouncement extends BaseModel
         'sort_order',
         'image_full_asset_id',
         'image_thumb_asset_id',
+        'play_source',
         'metadata_json',
         'created_at',
         'updated_at',

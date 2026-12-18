@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../config/siamblend_play.dart';
 import '../../features/affiliate/data/affiliate_referral_repository.dart';
 import '../config/app_config.dart';
 import '../tenant/mobile_bootstrap_controller.dart';
@@ -88,6 +89,11 @@ class _CustomerDeepLinkListenerState
       return;
     }
     final target = customerDeepLinkPath(uri, allowedHosts: allowedHosts);
+    if (target != null &&
+        SiamblendPlay.active &&
+        !SiamblendPlay.routeAllowed(target)) {
+      return;
+    }
     if (target == null) {
       if (deferUntilBootstrap && isHttpsLink && bootstrap.isLoading) {
         _pendingHttpsUri = uri;
@@ -118,5 +124,7 @@ class _CustomerDeepLinkListenerState
       if (!mounted || generation != _navigationGeneration) return;
       widget.router.go(target);
     });
+    // A warm link can arrive while the home screen is completely idle.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/i18n/customer_localizations.dart';
 import '../../../core/utils/api_errors.dart';
 import '../../../shared/widgets/app_shell.dart';
@@ -318,7 +319,7 @@ class _ImpactStep extends StatelessWidget {
                           : context.l10n.accountDeletionEligibilityBlocked,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    if (!status.eligible) ...[
+                    if (!status.eligible && !SiamblendPlay.active) ...[
                       const SizedBox(height: 8),
                       ...status.blockers.map(
                         (item) => Padding(
@@ -553,7 +554,11 @@ class _PendingDeletionViewState extends State<_PendingDeletionView> {
                           ),
                     ),
                   ],
-                  if (blocked && widget.request.blockers.isNotEmpty) ...[
+                  if (blocked && SiamblendPlay.active)
+                    Text(context.l10n.accountDeletionEligibilityBlocked),
+                  if (blocked &&
+                      !SiamblendPlay.active &&
+                      widget.request.blockers.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     _Panel(
                       child: Column(

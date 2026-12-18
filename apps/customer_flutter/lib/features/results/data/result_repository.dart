@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/siamblend_play.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/api_errors.dart';
 import '../../../core/utils/api_payload.dart';
@@ -70,6 +71,7 @@ class ResultRepository {
   }
 
   Future<RewardResultBundle> current({String? gameId}) async {
+    if (SiamblendPlay.active) return _publishedBundle(gameId);
     final game = await _currentGameForResults();
     final requestedGameId = gameId?.trim() ?? '';
     final targetGameId = requestedGameId.isNotEmpty
@@ -95,7 +97,18 @@ class ResultRepository {
     );
   }
 
+  Future<RewardResultBundle> _publishedBundle(String? gameId) async {
+    final result = await latest(gameId: gameId, live: false);
+    final selected = result?.isPublished == true ? result : null;
+    return RewardResultBundle(
+      currentGame: null,
+      selectedResult: selected,
+      history: await _publishedHistory(excludeGameId: selected?.id),
+    );
+  }
+
   Future<RewardResultBundle> legacy() async {
+    if (SiamblendPlay.active) return _publishedBundle(null);
     final live = await _attemptResult(live: true);
     final published = live.value == null
         ? await _attemptResult(live: false)

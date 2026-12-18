@@ -165,6 +165,7 @@ class RewardResultGame {
     required this.status,
     required this.resultStatus,
     required this.officialStatus,
+    this.publisher = '',
     required this.completionPercent,
     required this.drawAt,
     required this.rewards,
@@ -276,6 +277,7 @@ class RewardResultGame {
       status: isPublished ? 'published' : resultStatus,
       resultStatus: resultStatus,
       officialStatus: officialStatus,
+      publisher: _firstResultText([payload['publisher']]),
       completionPercent: double.tryParse(completionText) ?? 0,
       drawAt: _firstResultValue([
         payload['draw_at'],
@@ -296,6 +298,7 @@ class RewardResultGame {
   final String status;
   final String resultStatus;
   final String officialStatus;
+  final String publisher;
   final double completionPercent;
   final Object? drawAt;
   final List<RewardValue> rewards;
