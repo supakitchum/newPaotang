@@ -15,6 +15,7 @@ use App\Models\SupportImpersonationSession;
 use App\Models\SyncOutbox;
 use App\Models\TenantStockExportJob;
 use App\Modules\Pricing\Services\LotterySalePriceService;
+use App\Modules\Tenancy\Services\CustomerCommerceAvailability;
 use App\Shared\Audit\AuditLogger;
 use App\Shared\Auth\AdminSessionContext;
 use App\Shared\Auth\CustomerSessionContext;
@@ -153,6 +154,16 @@ class PartnerStoreService
             $game = Game::query()
                 ->where('games.status', 'open')
                 ->select('games.*')
+                ->orderByDesc('games.draw_at')
+                ->first();
+        }
+
+        // A store with sales disabled may have no allocations for recent published draws.
+        if ($game === null && ! CustomerCommerceAvailability::enabled($tenantId, CustomerCommerceAvailability::LOTTERY_SALES)) {
+            $game = Game::query()
+                ->where('games.status', 'reward_published')
+                ->where('games.draw_at', '<=', now())
+                ->whereRelation('rewardResult', 'status', 'published')
                 ->orderByDesc('games.draw_at')
                 ->first();
         }

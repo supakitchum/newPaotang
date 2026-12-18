@@ -321,6 +321,45 @@ class PublicStockSearchTest extends TestCase
             ->assertJsonPath('status', 'reward_published');
     }
 
+    public function test_PublicGameCurrent_prefers_latest_published_draw_without_stock_only_when_sales_are_disabled_and_no_game_is_open(): void
+    {
+        $this->seedDefaultRbac();
+        $this->insertActivePartnerTenantWithDomain('par_draw', 'ten_draw', 'draw.newpaotang.test');
+        $url = 'http://draw.newpaotang.test/api/v1/public/games/current';
+        foreach (['gam_old' => 30, 'gam_latest' => 2, 'gam_pending' => 1, 'gam_future' => -1] as $id => $daysAgo) {
+            $this->insertGame($id, 'reward_published');
+            $drawAt = now()->subDays($daysAgo);
+            DB::table('games')->where('id', $id)->update([
+                'sale_start_at' => null,
+                'close_at' => null,
+                'closed_at' => $drawAt,
+                'draw_at' => $drawAt,
+            ]);
+            DB::table('reward_results')->insert([
+                'id' => 'res_'.$id,
+                'game_id' => $id,
+                'status' => $id === 'gam_pending' ? 'recorded' : 'published',
+                'published_at' => $id === 'gam_pending' ? null : $drawAt,
+            ]);
+        }
+        $this->insertVirtualProfile('gam_old');
+        $this->insertPartnerDistribution('gam_old', 'par_draw', 'ten_draw', 10000);
+        $this->getJson($url)->assertOk()->assertJsonPath('id', 'gam_old');
+
+        DB::table('partner_tenant_feature_flags')->insert([
+            'id' => 'flag_draw_sales',
+            'tenant_id' => 'ten_draw',
+            'feature_key' => 'lottery_sales',
+            'enabled' => false,
+        ]);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('id', 'gam_latest')
+            ->assertJsonPath('status', 'reward_published');
+
+        $this->insertGame('gam_open', 'open');
+        $this->getJson($url)->assertOk()->assertJsonPath('id', 'gam_open');
+    }
+
     public function test_PublicStockSearch_exact_six_virtual_search_returns_duplicate_copies_with_unique_reservation_ids(): void
     {
         $this->seedDefaultRbac();
