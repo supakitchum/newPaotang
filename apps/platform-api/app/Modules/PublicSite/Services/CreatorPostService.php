@@ -4,6 +4,7 @@ namespace App\Modules\PublicSite\Services;
 
 use App\Modules\StorageConnections\Services\RuntimeStorageService;
 use App\Shared\Auth\CustomerSessionContext;
+use App\Shared\Auth\StoreReviewAccount;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -17,8 +18,10 @@ class CreatorPostService
 {
     private const STORAGE = RuntimeStorageService::ROUTE_CUSTOMER_COMMUNICATION_IMAGES;
 
-    public function __construct(private readonly RuntimeStorageService $storage)
-    {
+    public function __construct(
+        private readonly RuntimeStorageService $storage,
+        private readonly StoreReviewAccount $reviewAccount,
+    ) {
     }
 
     public function visible(string $tenant, ?string $viewer = null): Builder
@@ -68,7 +71,8 @@ class CreatorPostService
 
             $row = [
                 'id' => $id, 'tenant_id' => $tenant, 'customer_id' => $session->customerId(),
-                'requires_review' => \App\Shared\Http\SiamblendPlay::active(),
+                // Shared review credentials must never publish directly, even on the web.
+                'requires_review' => \App\Shared\Http\SiamblendPlay::active() || $this->reviewAccount->matchesContext($session),
                 'body' => $body, 'images' => json_encode($keys, JSON_THROW_ON_ERROR),
                 'storage_driver' => $driver, 'created_at' => now(),
             ];
