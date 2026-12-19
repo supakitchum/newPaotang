@@ -8,6 +8,7 @@ use App\Shared\Auth\CustomerSessionResolver;
 use App\Shared\Auth\StoreReviewAccount;
 use App\Shared\Auth\StoreReviewSandbox;
 use App\Modules\PartnerStore\Services\PartnerStoreService;
+use App\Modules\PublicSite\Http\Controllers\CreatorFeedController;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -81,6 +82,7 @@ class AuthenticateCustomer
         // replace credentials, or delete the reusable reviewer account.
         if ($this->storeReviewAccount->matchesContext($context)
             && ! $request->isMethod('GET') && ! $request->isMethod('HEAD')
+            && ! $this->isReviewCommunityWrite($request)
             && ! $request->is(
                 'api/v1/customer/auth/logout',
                 'api/v1/customer/auth/security-events',
@@ -128,6 +130,21 @@ class AuthenticateCustomer
         }
 
         return $next($request);
+    }
+
+    private function isReviewCommunityWrite(Request $request): bool
+    {
+        // Only these existing member actions may reach the normal community checks.
+        $route = $request->route();
+        if ($route?->getControllerClass() !== CreatorFeedController::class) {
+            return false;
+        }
+
+        return match ($request->method()) {
+            'POST' => in_array($route->getActionMethod(), ['accept', 'store', 'report', 'block', 'follow'], true),
+            'DELETE' => $route->getActionMethod() === 'destroy',
+            default => false,
+        };
     }
 
     private function blocksMaintenance(Request $request): bool

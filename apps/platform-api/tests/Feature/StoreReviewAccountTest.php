@@ -7,9 +7,11 @@ use App\Models\Customer;
 use App\Modules\SmsOtp\Services\SmsOtpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\PartnerStoreFixtures;
 use Tests\TestCase;
 
@@ -75,6 +77,72 @@ class StoreReviewAccountTest extends TestCase
         $this->postJson('http://review.test/api/v1/customer/auth/refresh', [
             'refresh_token' => $login['refresh_token'],
         ])->assertOk()->assertJsonPath('store_review_account', true)->assertJsonPath('pin_required', false);
+    }
+
+    public function test_reviewer_community_posts_always_need_rules_and_approval_even_without_a_channel(): void
+    {
+        $this->prepareReview();
+        config(['platform.store_review.sandbox_enabled' => true,
+            'platform.store_review.account_sandbox_enabled' => true,
+            'platform.store_review.feature_sandbox_enabled' => true]);
+        $this->withToken($this->login()['token']);
+        Storage::fake(config('lottery_images.disk', 'lottery_images'));
+        $base = 'http://review.test/api/v1';
+        $posts = $base.'/customer/creator-posts';
+        $rules = $base.'/customer/creator-rules';
+        $android = ['X-Siamblend-Channel' => 'android-play-v1'];
+        $ios = ['X-Siamblend-Channel' => 'ios-store-v1'];
+
+        $this->postJson($posts, ['body' => 'Hello'], $android)
+            ->assertForbidden()->assertJsonPath('error.code', 'rules_required');
+        $version = $this->getJson($rules, $ios)->assertOk()->json('version');
+        $this->postJson($rules, ['version' => $version, 'accepted' => true], $ios)->assertOk();
+        foreach ([$android, $ios, []] as $headers) {
+            $id = $this->post($posts, ['body' => 'Review', 'images' => [UploadedFile::fake()->image('review.png')]],
+                $headers + ['Accept' => 'application/json'])->assertCreated()
+                ->assertJsonPath('pending', true)->assertJsonPath('mine', true)->json('id');
+            $this->assertDatabaseHas('creator_posts', [
+                'id' => $id, 'customer_id' => self::REVIEW_ID, 'tenant_id' => 'ten_review',
+                'requires_review' => true, 'play_approved_at' => null,
+            ]);
+            $this->getJson($base.'/public/creator-posts')->assertOk()->assertJsonCount(0, 'data');
+            $this->get($base.'/public/creator-posts/'.$id.'/images/0')->assertNotFound();
+            $this->deleteJson($posts.'/'.$id, [], $headers)->assertNoContent();
+        }
+        DB::table('creator_members')->where('customer_id', self::REVIEW_ID)->update(['suspended_at' => now()]);
+        $this->postJson($posts, ['body' => 'Hello'], $ios)
+            ->assertForbidden()->assertJsonPath('error.code', 'community_suspended');
+        $this->assertDatabaseCount('creator_posts', 0);
+    }
+
+    public function test_reviewer_can_report_block_and_follow_but_cannot_delete_another_members_post(): void
+    {
+        $this->prepareReview();
+        $other = $this->issueCustomerToken('ten_review', 'cus_other_author');
+        $base = 'http://review.test/api/v1/customer';
+        $posts = $base.'/creator-posts';
+        $version = $this->withToken($other)->getJson($base.'/creator-rules')->assertOk()->json('version');
+        $this->postJson($base.'/creator-rules', ['version' => $version, 'accepted' => true])->assertOk();
+        $id = $this->postJson($posts, ['body' => 'Example'])->assertCreated()->json('id');
+        DB::table('creator_posts')->where('id', $id)->update(['play_approved_at' => now()]);
+        $this->withToken($this->login()['token']);
+        $ios = ['X-Siamblend-Channel' => 'ios-store-v1'];
+        $this->deleteJson($posts.'/'.$id, [], $ios)->assertNotFound();
+        $this->postJson($posts.'/'.$id.'/reports', ['target' => 'post', 'reason' => 'Test'], $ios)->assertOk();
+        $this->postJson($posts.'/'.$id.'/block', [], $ios)->assertOk();
+        $this->assertDatabaseHas('creator_reports', ['customer_id' => self::REVIEW_ID, 'post_id' => $id]);
+        $this->assertDatabaseHas('creator_blocks', ['customer_id' => self::REVIEW_ID, 'blocked_id' => 'cus_other_author']);
+        $this->getJson($posts, $ios)->assertJsonCount(0, 'data');
+        DB::table('tenant_announcements')->insert([
+            'id' => 'source', 'title' => 'Source', 'slug' => 'source', 'tenant_id' => 'ten_review',
+            'play_source' => 'Source',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+            'metadata_json' => json_encode(['number_mentions' => ['source' => 'creator', 'source_name' => 'Source']]),
+        ]);
+        foreach ([true, false] as $following) {
+            $this->postJson($posts.'/source/follow', ['following' => $following], $ios)
+                ->assertOk()->assertJsonPath('following', $following);
+        }
     }
 
     public function test_shared_review_credentials_cannot_move_money_reserve_stock_or_change_credentials(): void
